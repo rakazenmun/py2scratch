@@ -120,6 +120,13 @@ def _lookup_attribute(owner, name):
                 _result = 1
             else:
                 _result = 0
+        if _result == 0 and _attribute_kind == "exception":
+            if name == _sym_traceback or name == _sym_cause or name == _sym_context:
+                _result = 1
+            elif name == _sym_suppress_context:
+                _boolean(0)
+            else:
+                _lookup_native_attribute(owner, name, "exception")
         if _result == 0:
             _class_member(_item("a", owner), _sym_getattr_hook)
             if _result > 0:
@@ -135,6 +142,10 @@ def _lookup_attribute(owner, name):
                 _bind_member(_result, owner, _member_owner)
             else:
                 _lookup_native_attribute(owner, name, _attribute_kind)
+    elif _attribute_kind == "native_descriptor":
+        _result = 0
+        if name == _sym_name:
+            _symbol_handle(_item("c", owner))
     elif _attribute_kind == "property":
         _property_attribute(owner, name)
     elif _attribute_kind == "slice":
@@ -174,6 +185,15 @@ def _lookup_native_attribute(owner, name, kind):
                 _allocate("method", _result, owner, 0, 0)
         elif kind == "native" and name == _sym_class_name and _find("native_type_names", _item("a", owner)) > 0:
             _symbol_handle(_find("symbol_names", _item("a", owner)))
+        elif kind == "native" and _find("native_type_names", _item("a", owner)) > 0:
+            _unbound_key = _join(_item("a", owner), _join(":", _item("symbol_names", name)))
+            _unbound_index = _find("native_method_keys", _unbound_key)
+            if _unbound_index > 0:
+                _allocate("native_descriptor", _item("native_method_values", _unbound_index), _item("a", owner), name, 0)
+            else:
+                _unbound_index = _find("python_method_keys", _unbound_key)
+                if _unbound_index > 0:
+                    _raw_get(_builtins, _item("python_method_symbols", _unbound_index))
 
 
 def _push_attribute(value):
@@ -216,6 +236,27 @@ def _get_special(owner, name):
 
 
 def _set_attribute(owner, name, value, result):
+    _setattr_override = 0
+    if _item("kind", owner) == "instance" or _item("kind", owner) == "exception":
+        _class_member(_item("a", owner), _sym_setattr_hook)
+        if _result > 0 and _member_owner != _object:
+            _bind_member(_result, owner, _member_owner)
+            _setattr_override = _result
+    if _setattr_override > 0:
+        _attribute_hook_mode = "discard"
+        if result == 1:
+            _attribute_hook_mode = "attribute_result"
+        _symbol_handle(name)
+        _clear("call_arguments")
+        _clear("call_keyword_handles")
+        _append("call_arguments", value)
+        _append("call_arguments", _result)
+        _invoke(_setattr_override, 2, 0, 0, _attribute_hook_mode, 0, 0)
+    else:
+        _set_attribute_default(owner, name, value, result)
+
+
+def _set_attribute_default(owner, name, value, result):
     _attribute_set_kind = _item("kind", owner)
     if _attribute_set_kind == "instance" or _attribute_set_kind == "exception":
         _class_member(_item("a", owner), name)
@@ -224,9 +265,19 @@ def _set_attribute(owner, name, value, result):
         if _result == 1:
             _descriptor_write(_attribute_set_member, owner, value, result)
         else:
-            _raw_put(owner, name, value)
-            if result == 1:
-                _push(1)
+            _attribute_allowed = 1
+            _class_member(_item("a", owner), _sym_slots_guard)
+            if _item("kind", _result) == "tuple":
+                _allowed_slots = _result
+                _symbol_handle(name)
+                _sequence_contains(_item("head", _allowed_slots), _result)
+                _attribute_allowed = _result
+            if _attribute_allowed == 0:
+                _raise_error("AttributeError", _join("object has no slot ", _item("symbol_names", name)))
+            else:
+                _raw_put(owner, name, value)
+                if result == 1:
+                    _push(1)
     elif _attribute_set_kind == "module" or _attribute_set_kind == "class" or _attribute_set_kind == "function":
         _raw_put(owner, name, value)
         if result == 1:
@@ -236,6 +287,26 @@ def _set_attribute(owner, name, value, result):
 
 
 def _del_attribute(owner, name, result):
+    _delattr_override = 0
+    if _item("kind", owner) == "instance" or _item("kind", owner) == "exception":
+        _class_member(_item("a", owner), _sym_delattr_hook)
+        if _result > 0 and _member_owner != _object:
+            _bind_member(_result, owner, _member_owner)
+            _delattr_override = _result
+    if _delattr_override > 0:
+        _attribute_hook_mode = "discard"
+        if result == 1:
+            _attribute_hook_mode = "attribute_result"
+        _symbol_handle(name)
+        _clear("call_arguments")
+        _clear("call_keyword_handles")
+        _append("call_arguments", _result)
+        _invoke(_delattr_override, 1, 0, 0, _attribute_hook_mode, 0, 0)
+    else:
+        _del_attribute_default(owner, name, result)
+
+
+def _del_attribute_default(owner, name, result):
     _delete_descriptor_member = 0
     if _item("kind", owner) == "instance" or _item("kind", owner) == "exception":
         _class_member(_item("a", owner), name)
@@ -466,6 +537,18 @@ def _invoke(callable, positional, keywords, keyword_offset, return_mode, associa
                     _make_instance(callable, positional, keywords, keyword_offset)
     elif _invoke_kind == "exception_type":
             _make_exception(callable, positional, keywords, keyword_offset)
+    elif _invoke_kind == "native_descriptor":
+        if positional == 0:
+            _arg_failure("unbound method requires an instance")
+        else:
+            _argument(1)
+            _unbound_receiver = _result
+            _unbound_expected = _item("b", callable)
+            if _item("kind", _unbound_receiver) != _unbound_expected and not (_unbound_expected == "int" and _item("kind", _unbound_receiver) == "bool"):
+                _arg_failure("method descriptor called with an incompatible object")
+            else:
+                _pop("call_arguments")
+                _invoke_native(_item("a", callable), _unbound_receiver, positional - 1, keywords, keyword_offset)
     elif _invoke_kind == "native" or _invoke_kind == "native_method":
         _invoke_native(_item("a", callable), _item("b", callable), positional, keywords, keyword_offset)
     elif _invoke_kind == "instance":

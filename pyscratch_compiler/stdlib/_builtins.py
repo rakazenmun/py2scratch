@@ -839,3 +839,45 @@ class _EllipsisType:
 
 
 Ellipsis = _EllipsisType()
+
+
+def _object_setattr(self, name, value):
+    _default_setattr(self, name, value)
+
+
+def _object_delattr(self, name):
+    _default_delattr(self, name)
+
+
+object.__setattr__ = _object_setattr
+object.__delattr__ = _object_delattr
+
+
+def _exception_str(value):
+    args = value.args
+    if not args:
+        return ""
+    if len(args) == 1:
+        return repr(args[0]) if isinstance(value, KeyError) else str(args[0])
+    return str(args)
+
+
+def _exception_repr(value):
+    return type(value).__name__ + "(" + ", ".join(repr(item) for item in value.args) + ")"
+
+
+def _exception_add_note(value, note):
+    if not isinstance(note, str):
+        raise TypeError("note must be a str")
+    if not hasattr(value, "__notes__"):
+        value.__notes__ = []
+    if not isinstance(value.__notes__, list):
+        raise TypeError("Cannot add note: __notes__ is not a list")
+    value.__notes__.append(note)
+
+
+def _exception_with_traceback(value, tb):
+    if tb is not None:
+        raise TypeError("traceback objects are unavailable in Scratch")
+    value.__traceback__ = tb
+    return value

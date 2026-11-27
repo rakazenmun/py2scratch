@@ -480,7 +480,9 @@ def _str_percent(template, arguments):
             else:
                 raise ValueError("unsupported percent format")
     if not mapping_used and index != len(positional):
-        raise TypeError("not all arguments converted during string formatting")
+        mapping_argument = isinstance(arguments, (dict, list)) or (not isinstance(arguments, (tuple, str, bytes)) and hasattr(arguments, "__getitem__"))
+        if index != 0 or not mapping_argument:
+            raise TypeError("not all arguments converted during string formatting")
     return "".join(result)
 
 
@@ -510,6 +512,8 @@ def hash(value, /):
         result ^= len(value)
     else:
         method = getattr(value, "__hash__", None)
+        if method is None and hasattr(value, "__hash__"):
+            raise TypeError("unhashable type")
         if method is not None:
             result = method()
             if not isinstance(result, int):

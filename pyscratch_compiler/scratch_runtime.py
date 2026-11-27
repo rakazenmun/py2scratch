@@ -17,7 +17,7 @@ EXCEPTIONS = {
     "RecursionError": "RuntimeError", "NotImplementedError": "RuntimeError",
     "ZeroDivisionError": "ArithmeticError", "OverflowError": "ArithmeticError",
     "StopIteration": "Exception", "AssertionError": "Exception",
-    "GeneratorExit": "BaseException", "ImportError": "Exception",
+    "GeneratorExit": "BaseException", "KeyboardInterrupt": "BaseException", "ImportError": "Exception",
     "UnicodeError": "ValueError", "UnicodeDecodeError": "UnicodeError", "UnicodeEncodeError": "UnicodeError",
     "EOFError": "Exception", "OSError": "Exception", "SystemExit": "BaseException",
     "FileNotFoundError": "OSError", "FileExistsError": "OSError", "IsADirectoryError": "OSError",
@@ -55,6 +55,7 @@ PYTHON_METHODS = {
     **{f"dict:{name}": f"_dict_{name}" for name in ("pop", "setdefault", "copy", "update")},
     "tuple:count": "_list_count", "tuple:index": "_list_index",
     "slice:indices": "_slice_indices",
+    "exception:add_note": "_exception_add_note", "exception:with_traceback": "_exception_with_traceback",
     "bytes:split": "_bytes_split", "bytes:decode": "_decode_bytes", "str:encode": "_encode_text",
     "native:str.maketrans": "_str_maketrans",
     "bytes:hex": "_bytes_hex", "native:bytes.fromhex": "_bytes_fromhex",
@@ -127,6 +128,11 @@ class ScratchRuntime:
                                 "property_doc": "__doc__", "format_python": "_format_python",
                                 "percent_format": "_str_percent", "stdout": "stdout", "orig_stdout": "__stdout__",
                                 "getattr_hook": "__getattr__", "getattr_resolve": "_resolve_getattr",
+                                "setattr_hook": "__setattr__", "delattr_hook": "__delattr__",
+                                "slots_guard": "_pyscratch_slots", "hash_hook": "__hash__",
+                                "exception_str": "_exception_str", "exception_repr": "_exception_repr",
+                                "traceback": "__traceback__", "cause": "__cause__", "context": "__context__",
+                                "suppress_context": "__suppress_context__",
                                 "func_attr": "__func__", "self_attr": "__self__",
                                 "enum_kind": "_enum_kind", "enum_call": "_enum_call",
                                 "enum_iter": "_enum_iter", "enum_len": "_enum_len",
@@ -209,14 +215,14 @@ class ScratchRuntime:
         data["exception_names"] = list(EXCEPTIONS)
         data["exception_symbols"] = [program.symbol(name) for name in EXCEPTIONS]
         data["exception_parents"] = [list(EXCEPTIONS).index(parent) + 1 if parent else 0 for parent in EXCEPTIONS.values()]
-        natives = (*NATIVES, "input", "getattr", "hasattr", "setattr", "delattr", "callable", "chr", "ord",
+        natives = (*NATIVES, "input", "getattr", "hasattr", "setattr", "delattr", "_default_setattr", "_default_delattr", "callable", "chr", "ord",
                    "id", "_render_scalar", "_plain_instance", "_instance_fields", "_object_kind",
                    "_is_type", "_mark_namedtuple", "_function_details",
                    "_split_whitespace", "_pack_bytes", "_native_stdout", "_raw_print", "_current_exception",
                    "_loaded_modules", "_function_metadata", "_enum_allocate", "_enum_base")
         data["object_kind_names"] = ["none", "bool", "int", "float", "str", "bytes", "list", "tuple", "dict",
                                      "set", "range", "instance", "class", "exception_type", "module",
-                                     "function", "method", "native", "native_method", "generator",
+                                     "function", "method", "native", "native_method", "native_descriptor", "generator",
                                      "iterator", "view", "slice", "super", "property", "classmethod", "staticmethod"]
         data["object_kind_constants"] = [program.constant(name) for name in data["object_kind_names"]]
         data["native_names"] = list(natives)

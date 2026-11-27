@@ -59,6 +59,8 @@ class Fraction:
                 numerator, denominator = numerator.as_integer_ratio()
             elif isinstance(numerator, str):
                 numerator, denominator = _written_ratio(numerator)
+            elif type(numerator).__module__ == "decimal" and hasattr(numerator, "as_integer_ratio"):
+                numerator, denominator = numerator.as_integer_ratio()
             else:
                 raise TypeError("expected a number or string")
         elif not isinstance(numerator, int) or not isinstance(denominator, int):
@@ -70,6 +72,29 @@ class Fraction:
             divisor = -divisor
         self.numerator = numerator // divisor
         self.denominator = denominator // divisor
+
+    @classmethod
+    def from_float(cls, value):
+        if not isinstance(value, (int, float)):
+            raise TypeError("from_float requires a float or int")
+        return cls(value)
+
+    @classmethod
+    def from_decimal(cls, value):
+        if not isinstance(value, int) and (type(value).__module__ != "decimal" or not hasattr(value, "as_integer_ratio")):
+            raise TypeError("from_decimal requires a Decimal or int")
+        return cls(value)
+
+    @property
+    def real(self):
+        return self
+
+    @property
+    def imag(self):
+        return 0
+
+    def conjugate(self):
+        return self
 
     def as_integer_ratio(self):
         return self.numerator, self.denominator

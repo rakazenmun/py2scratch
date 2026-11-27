@@ -43,6 +43,9 @@ def _render_scalar(value):
     _lookup_special(value, _sym_repr)
     if _result > 0:
         _call_no_args(_result, "str", 0)
+    elif _item("kind", value) == "exception":
+        _raw_get(_builtins, _sym_exception_repr)
+        _call_one_arg(_result, value, "normal")
     elif _item("kind", value) == "str":
         _quote_string(value)
         _push(_result)
@@ -83,7 +86,7 @@ def _print_dispatch(positional, keywords, keyword_offset):
 def _inspect_print_value(value):
     _pop("print_scan")
     _print_value_kind = _item("kind", value)
-    if _print_value_kind == "instance" or ((_print_value_kind == "int" or _print_value_kind == "str") and _item("defining_class", value) > 0):
+    if _print_value_kind == "instance" or _print_value_kind == "exception" or ((_print_value_kind == "int" or _print_value_kind == "str") and _item("defining_class", value) > 0):
         _advanced_print = 1
     elif _print_value_kind == "tuple" and _item("a", value) > 0:
         _advanced_print = 1

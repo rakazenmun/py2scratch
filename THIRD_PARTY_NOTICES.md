@@ -3,8 +3,8 @@
 ## CPython
 
 Portions of the bundled standard-library implementations in
-`pyscratch_compiler/stdlib/`, including code in `calendar.py`,
-`collections.py`, `csv.py`, `difflib.py`, `random.py`, and
+`pyscratch_compiler/stdlib/`, including code in `argparse.py`, `decimal.py`, `calendar.py`,
+`collections.py`, `csv.py`, `difflib.py`, `ipaddress.py`, `random.py`, and
 `statistics.py`, are adapted from CPython 3.12's Python standard library.
 
 Copyright and applicable license notices are retained in

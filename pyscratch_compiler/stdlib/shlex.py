@@ -30,13 +30,49 @@ class shlex:
         self.escapedquotes = '"'
         self.lineno = 1
         self._punctuation = "();<>|&" if punctuation_chars is True else (punctuation_chars or "")
-        self.punctuation_chars = self._punctuation
         if self._punctuation:
             self.wordchars += "~-./*?="
             self.wordchars = "".join(c for c in self.wordchars if c not in self._punctuation)
-        self._text = "" if instream is None else (instream if isinstance(instream, str) else instream.read())
+        self.source = None
+        self._sources = []
+        self.instream = self._stream(instream)
+        self._text = None if instream is None else self.instream.read()
         self._index = 0
         self._pushed = []
+
+    def _stream(self, source):
+        if isinstance(source, str):
+            from io import StringIO
+            return StringIO(source)
+        if source is None:
+            from sys import stdin
+            return stdin
+        return source
+
+    @property
+    def punctuation_chars(self):
+        return self._punctuation
+
+    def push_source(self, newstream, newfile=None):
+        stream = self._stream(newstream)
+        self._sources.append((self.infile,self.instream,self.lineno,self._text,self._index))
+        self.infile, self.instream, self.lineno = newfile, stream, 1
+        self._text, self._index = stream.read(), 0
+
+    def pop_source(self):
+        self.instream.close()
+        self.infile,self.instream,self.lineno,self._text,self._index = self._sources.pop()
+
+    def sourcehook(self, newfile):
+        import posixpath
+        if newfile.startswith('"'):
+            newfile = newfile[1:-1]
+        if isinstance(self.infile, str) and not posixpath.isabs(newfile):
+            newfile = posixpath.join(posixpath.dirname(self.infile), newfile)
+        return newfile, open(newfile, "r")
+
+    def error_leader(self, infile=None, lineno=None):
+        return '"' + str(self.infile if infile is None else infile) + '", line ' + str(self.lineno if lineno is None else lineno) + ': '
 
     def push_token(self, token):
         self._pushed.append(token)
@@ -44,9 +80,21 @@ class shlex:
     def get_token(self):
         if self._pushed:
             return self._pushed.pop()
-        return self.read_token()
+        while True:
+            token = self.read_token()
+            if self.source is not None and token == self.source:
+                included = self.sourcehook(self.read_token())
+                if included is not None:
+                    self.push_source(included[1], included[0])
+                continue
+            if token == self.eof and self._sources:
+                self.pop_source()
+                continue
+            return token
 
     def read_token(self):
+        if self._text is None:
+            self._text = self.instream.read()
         text = self._text
         size = len(text)
         active = False

@@ -140,6 +140,13 @@ def _hashable(value):
         _result = 0
     elif _hash_kind == "tuple":
         _check_hash_members(_item("head", value))
+    elif _hash_kind == "instance":
+        _class_member(_item("a", value), _sym_hash_hook)
+        if _result == 1:
+            _raise_error("TypeError", "unhashable type")
+            _result = 0
+        else:
+            _result = 1
 
 
 def _check_hash_members(entry):

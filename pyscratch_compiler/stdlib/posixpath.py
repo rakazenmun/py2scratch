@@ -6,6 +6,8 @@ pardir = ".."
 extsep = "."
 defpath = "/bin:/usr/bin"
 devnull = "/dev/null"
+ALLOW_MISSING = object()
+supports_unicode_filenames = False
 
 
 def _path(value):
@@ -153,7 +155,11 @@ def realpath(filename, *, strict=False):
     path = abspath(filename)
     if strict:
         from _vfs import stat
-        stat(path)
+        try:
+            stat(path)
+        except FileNotFoundError:
+            if strict is not ALLOW_MISSING:
+                raise
     return path
 
 
@@ -188,6 +194,11 @@ def isdir(path):
 
 
 def islink(path):
+    _path(path)
+    return False
+
+
+def isjunction(path):
     _path(path)
     return False
 
