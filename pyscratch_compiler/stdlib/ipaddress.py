@@ -1,3 +1,6 @@
+IPV4LENGTH = 32
+IPV6LENGTH = 128
+
 class AddressValueError(ValueError):
     pass
 
@@ -88,6 +91,22 @@ def _ipv6_text(number, exploded=False):
     return ":".join(parts[:start]) + "::" + ":".join(parts[start + length:])
 
 
+_v4_private = ((0, 24), (10, 24), (127, 24), (43518, 16), (2753, 20), (12582912, 8), (1610612821, 1), (12582914, 8), (49320, 16), (25353, 17), (12989284, 8), (13303921, 8), (15, 28), (4294967295, 0))
+
+_v4_exceptions = ((3221225481, 0), (3221225482, 0))
+
+_v4_reserved = ((15, 28),)
+
+_v6_private = ((1, 0), (0, 0), (65535, 32), (433785077761, 80), (72057594037927936, 64), (1048704, 105), (536939960, 96), (8194, 112), (262128, 108), (126, 121), (1018, 118))
+
+_v6_exceptions = ((42540488241204005274814694018844196865, 0), (42540488241204005274814694018844196866, 0), (536936451, 96), (35188667318546, 80), (33558530, 100), (33558531, 100))
+
+_v6_reserved = ((0, 120), (1, 120), (1, 121), (1, 122), (1, 123), (1, 124), (2, 125), (3, 125), (4, 125), (5, 125), (6, 125), (14, 124), (30, 123), (62, 122), (508, 119))
+
+def _within(number, ranges):
+    return any(number >> shift == prefix for prefix, shift in ranges)
+
+
 class _Address:
     def __init__(self, address):
         self._scope_id = None
@@ -113,7 +132,10 @@ class _Address:
         return self._ip
 
     def __str__(self):
-        text = _ipv4_text(self._ip) if self.version == 4 else _ipv6_text(self._ip)
+        if self.version == 6 and self._ip >> 32 == 0xffff:
+            text = "::ffff:" + _ipv4_text(self._ip & 0xffffffff)
+        else:
+            text = _ipv4_text(self._ip) if self.version == 4 else _ipv6_text(self._ip)
         return text + "%" + self._scope_id if self._scope_id is not None else text
 
     def __repr__(self):
@@ -127,6 +149,8 @@ class _Address:
     def __lt__(self, other):
         if not isinstance(other, _Address) or self.version != other.version:
             return NotImplemented
+        if isinstance(other, _Interface) and not isinstance(self, _Interface):
+            return True
         return self._ip < other._ip
 
     def __le__(self, other):
@@ -135,7 +159,7 @@ class _Address:
     def __gt__(self, other):
         if not isinstance(other, _Address) or self.version != other.version:
             return NotImplemented
-        return self._ip > other._ip
+        return other < self
 
     def __ge__(self, other):
         return self == other or self > other
@@ -160,29 +184,90 @@ class _Address:
 
     @property
     def exploded(self):
-        return str(self) if self.version == 4 else _ipv6_text(self._ip, True)
+        if self.version == 4:
+            return str(self)
+        if self._scope_id is not None:
+            raise AddressValueError("scoped address cannot be exploded")
+        if self._ip >> 32 == 0xffff:
+            return "0000:0000:0000:0000:0000:ffff:" + _ipv4_text(self._ip & 0xffffffff)
+        return _ipv6_text(self._ip, True)
 
     @property
     def reverse_pointer(self):
         if self.version == 4:
             return ".".join(reversed(str(self).split("."))) + ".in-addr.arpa"
-        return ".".join(reversed(list(self.exploded.replace(":", "")))) + ".ip6.arpa"
+        if self._scope_id is not None:
+            raise AddressValueError("scoped address has no reverse pointer")
+        return ".".join(reversed(list(_ipv6_text(self._ip, True).replace(":", "")))) + ".ip6.arpa"
 
     @property
     def is_multicast(self):
+        if self.version == 6 and self.ipv4_mapped is not None:
+            return self.ipv4_mapped.is_multicast
         return self._ip >> 28 == 14 if self.version == 4 else self._ip >> 120 == 255
 
     @property
     def is_unspecified(self):
+        if self.version == 6 and self.ipv4_mapped is not None:
+            return self.ipv4_mapped.is_unspecified
         return self._ip == 0
 
     @property
     def is_loopback(self):
+        if self.version == 6 and self.ipv4_mapped is not None:
+            return self.ipv4_mapped.is_loopback
         return self._ip >> 24 == 127 if self.version == 4 else self._ip == 1
 
     @property
     def is_link_local(self):
+        if self.version == 6 and self.ipv4_mapped is not None:
+            return self.ipv4_mapped.is_link_local
         return self._ip >> 16 == 0xa9fe if self.version == 4 else self._ip >> 118 == 0x3fa
+
+
+    @property
+    def is_private(self):
+        if self.version == 4:
+            return _within(self._ip, _v4_private) and not _within(self._ip, _v4_exceptions)
+        if self.ipv4_mapped is not None:
+            return self.ipv4_mapped.is_private
+        return _within(self._ip, _v6_private) and not _within(self._ip, _v6_exceptions)
+
+    @property
+    def is_global(self):
+        if self.version == 4:
+            return self._ip >> 22 != (0x64400000 >> 22) and not self.is_private
+        if self.ipv4_mapped is not None:
+            return self.ipv4_mapped.is_global
+        return not self.is_private
+
+    @property
+    def is_reserved(self):
+        if self.version == 4:
+            return _within(self._ip, _v4_reserved)
+        if self.ipv4_mapped is not None:
+            return self.ipv4_mapped.is_reserved
+        return _within(self._ip, _v6_reserved)
+
+    def __format__(self, spec):
+        if not spec or spec.endswith("s"):
+            return format(str(self), spec)
+        fmt = spec[-1]
+        prefix = "#" if spec.startswith("#") else ""
+        grouped = "_" if "_" in spec else ""
+        if spec != prefix + grouped + fmt or fmt not in ("b","x","X","n"):
+            raise TypeError("unsupported address format")
+        if fmt == "n":
+            fmt = "b" if self.version == 4 else "x"
+        width = self.max_prefixlen if fmt == "b" else self.max_prefixlen // 4
+        if grouped:
+            width += width // 4 - 1
+        if prefix:
+            width += 2
+        return format(self._ip, prefix + "0" + str(width) + grouped + fmt)
+
+    def __hash__(self):
+        return hash((self._ip, self._scope_id))
 
 
 class IPv4Address(_Address):
@@ -207,6 +292,16 @@ class IPv6Address(_Address):
     @property
     def is_site_local(self):
         return self._ip >> 118 == 0x3fb
+
+    @property
+    def teredo(self):
+        if self._ip >> 96 != 0x20010000:
+            return None
+        return IPv4Address((self._ip >> 64) & 0xffffffff), IPv4Address(~self._ip & 0xffffffff)
+
+    @property
+    def sixtofour(self):
+        return IPv4Address((self._ip >> 80) & 0xffffffff) if self._ip >> 112 == 0x2002 else None
 
 
 def ip_address(address):
@@ -323,11 +418,69 @@ class _Network:
     def with_hostmask(self):
         return str(self.network_address) + "/" + str(self.hostmask)
 
+    def __le__(self, other):
+        return self == other or self < other
+
+    def __gt__(self, other):
+        return other < self
+
+    def __ge__(self, other):
+        return self == other or other < self
+
+    def __hash__(self):
+        return hash(int(self.network_address) ^ int(self.netmask))
+
+    def compare_networks(self, other):
+        if not isinstance(other, _Network) or self.version != other.version:
+            raise TypeError("different network versions")
+        a, b = (int(self.network_address), self.prefixlen), (int(other.network_address), other.prefixlen)
+        return (a > b) - (a < b)
+
+    @property
+    def reverse_pointer(self):
+        if self.version == 4:
+            return ".".join(reversed(str(self).split("."))) + ".in-addr.arpa"
+        return ".".join(reversed(list(self.exploded.replace(":", "")))) + ".ip6.arpa"
+
+    @property
+    def is_private(self):
+        start, stop = int(self.network_address), int(self.broadcast_address)
+        private, exceptions = (_v4_private, _v4_exceptions) if self.version == 4 else (_v6_private, _v6_exceptions)
+        return any(start >> shift == prefix and stop >> shift == prefix for prefix, shift in private) and not any(start >> shift == prefix or stop >> shift == prefix for prefix, shift in exceptions)
+
+    @property
+    def is_global(self):
+        if self.version == 4 and int(self.network_address) >> 22 == (0x64400000 >> 22) and int(self.broadcast_address) >> 22 == (0x64400000 >> 22):
+            return False
+        return not self.is_private
+
+    @property
+    def is_reserved(self):
+        return self.network_address.is_reserved and self.broadcast_address.is_reserved
+
+    @property
+    def is_loopback(self):
+        return self.network_address.is_loopback and self.broadcast_address.is_loopback
+
+    @property
+    def is_link_local(self):
+        return self.network_address.is_link_local and self.broadcast_address.is_link_local
+
+    @property
+    def is_multicast(self):
+        return self.network_address.is_multicast and self.broadcast_address.is_multicast
+
+    @property
+    def is_unspecified(self):
+        return self.network_address.is_unspecified and self.broadcast_address.is_unspecified
+
     def overlaps(self, other):
         return other.network_address in self or self.network_address in other
 
     def subnet_of(self, other):
-        return self.version == other.version and self.network_address in other and self.broadcast_address in other
+        if not isinstance(other, _Network) or self.version != other.version:
+            raise TypeError("different network versions")
+        return self.network_address in other and self.broadcast_address in other
 
     def supernet_of(self, other):
         return other.subnet_of(self)
@@ -378,6 +531,10 @@ class IPv6Network(_Network):
     version = 6
     max_prefixlen = 128
 
+    @property
+    def is_site_local(self):
+        return self.network_address.is_site_local and self.broadcast_address.is_site_local
+
 
 def ip_network(address, strict=True):
     try:
@@ -418,6 +575,27 @@ class _Interface:
 
     def __eq__(self, other):
         return type(self) is type(other) and self.ip == other.ip and self.network == other.network
+
+    def __lt__(self, other):
+        if not isinstance(other, _Address) or self.version != other.version:
+            return NotImplemented
+        if not isinstance(other, _Interface):
+            return False
+        return self.network < other.network or self.network == other.network and self.ip < other.ip
+
+    def __hash__(self):
+        return hash((self._ip, self.prefixlen, int(self.network.network_address)))
+
+    @property
+    def exploded(self):
+        return self.ip.exploded + "/" + str(self.prefixlen)
+
+    @property
+    def reverse_pointer(self):
+        if self.version == 4:
+            return ".".join(reversed(str(self).split("."))) + ".in-addr.arpa"
+        return ".".join(reversed(list(self.exploded.replace(":", "")))) + ".ip6.arpa"
+
 
 
 class IPv4Interface(_Interface, IPv4Address):
@@ -489,3 +667,14 @@ def v4_int_to_packed(address):
 
 def v6_int_to_packed(address):
     return IPv6Address(address).packed
+
+
+def get_mixed_type_key(obj):
+    # numeric keys preserve mixed ordering without requiring address comparisons inside tuples
+    if isinstance(obj, _Network):
+        return obj.version, 0, int(obj.network_address), 1, obj.prefixlen
+    if isinstance(obj, _Interface):
+        return obj.version, 1, int(obj.network.network_address), obj.prefixlen, int(obj.ip)
+    if isinstance(obj, _Address):
+        return obj.version, 0, int(obj), 0
+    return NotImplemented

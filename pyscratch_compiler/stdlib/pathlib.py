@@ -79,8 +79,11 @@ class PurePath:
     def parents(self):
         return tuple(self._from_parts(self._components[:index]) for index in range(len(self._components) - 1, -1, -1))
 
+    def with_segments(self, *pathsegments):
+        return type(self)(*pathsegments)
+
     def _from_parts(self, components):
-        return type(self)(self.anchor + self._sep.join(components))
+        return self.with_segments(self.anchor + self._sep.join(components))
 
     def __str__(self):
         return self.anchor + self._sep.join(self._components) or "."
@@ -127,18 +130,18 @@ class PurePath:
         return self._equal_parts() >= other._equal_parts()
 
     def joinpath(self, *pathsegments):
-        return type(self)(str(self), *pathsegments)
+        return self.with_segments(str(self), *pathsegments)
 
     def __truediv__(self, part):
         return self.joinpath(part)
 
     def __rtruediv__(self, part):
-        return type(self)(part, str(self))
+        return self.with_segments(part, str(self))
 
     def with_name(self, name):
         if not self.name:
             raise ValueError("path has an empty name")
-        replacement = type(self)(name)
+        replacement = self.with_segments(name)
         if replacement.anchor or len(replacement._components) != 1 or replacement.name != name:
             raise ValueError("invalid name")
         return self.parent / name
@@ -171,11 +174,14 @@ class PurePath:
         return "file://" + _path_quote(path)
 
     def is_relative_to(self, other, *more):
-        target = type(self)(other, *more)
-        return self.anchor.lower() == target.anchor.lower() and self._equal_parts()[:len(target.parts)] == target._equal_parts()
+        target = self.with_segments(other, *more)
+        anchor, other_anchor = self.anchor, target.anchor
+        if self._windows:
+            anchor, other_anchor = anchor.lower(), other_anchor.lower()
+        return anchor == other_anchor and self._equal_parts()[:len(target.parts)] == target._equal_parts()
 
     def relative_to(self, other, *more, walk_up=False):
-        target = type(self)(other, *more)
+        target = self.with_segments(other, *more)
         case_sensitive = not self._windows
         anchor = self.anchor if case_sensitive else self.anchor.lower()
         target_anchor = target.anchor if case_sensitive else target.anchor.lower()
@@ -189,10 +195,10 @@ class PurePath:
             raise ValueError("path is not within the supplied path")
         if ".." in target_parts[index:]:
             raise ValueError("cannot walk up through '..'")
-        return type(self)(*([".."] * (len(target_parts) - index) + list(self.parts[index:])))
+        return self.with_segments(*([".."] * (len(target_parts) - index) + list(self.parts[index:])))
 
     def match(self, path_pattern, *, case_sensitive=None):
-        pattern = type(self)(path_pattern)
+        pattern = self.with_segments(path_pattern)
         if not pattern.parts:
             raise ValueError("empty pattern")
         source, target = self._equal_parts(case_sensitive), pattern._equal_parts(case_sensitive)
@@ -227,16 +233,16 @@ class Path(PurePosixPath):
         return cls("/home/scratch")
 
     def absolute(self):
-        return type(self)(_posix.abspath(self))
+        return self.with_segments(_posix.abspath(self))
 
     def resolve(self, strict=False):
-        return type(self)(_posix.realpath(self, strict=strict))
+        return self.with_segments(_posix.realpath(self, strict=strict))
 
     def expanduser(self):
         result = _posix.expanduser(self)
         if result.startswith("~"):
             raise RuntimeError("Could not determine home directory")
-        return type(self)(result)
+        return self.with_segments(result)
 
     def stat(self, *, follow_symlinks=True):
         from _vfs import stat
@@ -337,7 +343,7 @@ class Path(PurePosixPath):
     def rename(self, target):
         from _vfs import rename
         rename(self, target)
-        return type(self)(target)
+        return self.with_segments(target)
 
     def replace(self, target):
         return self.rename(target)
@@ -367,7 +373,7 @@ class Path(PurePosixPath):
                 root = _posix.relpath(root, str(self.absolute()))
             elif not self.is_absolute():
                 root = _posix.join(str(self), _posix.relpath(root, str(self.absolute())))
-            yield type(self)(root), dirs, files
+            yield self.with_segments(root), dirs, files
 
     def _glob(self, parts, case_sensitive):
         if not parts:

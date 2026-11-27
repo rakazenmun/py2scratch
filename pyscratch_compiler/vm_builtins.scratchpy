@@ -540,7 +540,7 @@ def _invoke_native(operation, receiver, positional, keywords, keyword_offset):
         _read_input(positional)
     elif (operation == "stdin.read" or operation == "stdin.readline") or (operation == "stdin.buffer.read" or operation == "stdin.buffer.readline"):
         _stdin_native(operation, positional)
-    elif operation == "getattr" or operation == "hasattr" or operation == "setattr" or operation == "delattr":
+    elif operation == "getattr" or operation == "hasattr" or operation == "setattr" or operation == "delattr" or operation == "_default_setattr" or operation == "_default_delattr":
         _attribute_builtin(operation, positional)
     elif operation == "_split_whitespace" and positional == 2:
         _argument(1)
@@ -735,7 +735,10 @@ def _convert_value(operation, value):
 
 def _str_default(value):
     _str_kind = _item("kind", value)
-    if (_str_kind == "tuple" or _str_kind == "list") or (_str_kind == "dict" or _str_kind == "set"):
+    if _str_kind == "exception":
+        _raw_get(_builtins, _sym_exception_str)
+        _call_one_arg(_result, value, "normal")
+    elif (_str_kind == "tuple" or _str_kind == "list") or (_str_kind == "dict" or _str_kind == "set"):
         _raw_get(_builtins, _sym_repr_builtin)
         _call_one_arg(_result, value, "str")
     elif (_str_kind == "str" or _str_kind == "none") or (_str_kind == "bool" or _str_kind == "int" or _str_kind == "float"):
@@ -811,7 +814,7 @@ def _native_one(operation, value):
         _character(value)
     elif operation == "callable":
         _called_kind = _item("kind", value)
-        if (_called_kind == "native" or _called_kind == "native_method") or (_called_kind == "function" or _called_kind == "method") or (_called_kind == "class" or _called_kind == "exception_type") or _called_kind == "staticmethod":
+        if (_called_kind == "native" or _called_kind == "native_method" or _called_kind == "native_descriptor") or (_called_kind == "function" or _called_kind == "method") or (_called_kind == "class" or _called_kind == "exception_type") or _called_kind == "staticmethod":
             _push(3)
         else:
             _lookup_special(value, _sym_call)
@@ -1169,7 +1172,7 @@ def _math_atan2(y, x):
 
 
 def _attribute_builtin(operation, positional):
-    if operation == "setattr" and positional == 3:
+    if (operation == "setattr" or operation == "_default_setattr") and positional == 3:
         _argument(1)
         _new_attr_owner = _result
         _argument(2)
@@ -1177,8 +1180,11 @@ def _attribute_builtin(operation, positional):
         if _reason == "":
             _new_attr_symbol = _result
             _argument(3)
-            _set_attribute(_new_attr_owner, _new_attr_symbol, _result, 1)
-    elif (positional == 2 and operation != "setattr") or (positional == 3 and operation == "getattr"):
+            if operation == "_default_setattr":
+                _set_attribute_default(_new_attr_owner, _new_attr_symbol, _result, 1)
+            else:
+                _set_attribute(_new_attr_owner, _new_attr_symbol, _result, 1)
+    elif (positional == 2 and operation != "setattr" and operation != "_default_setattr") or (positional == 3 and operation == "getattr"):
         _argument(1)
         _attribute_owner = _result
         _argument(2)
@@ -1189,9 +1195,12 @@ def _attribute_builtin(operation, positional):
             _intern_attribute(_result)
             _attribute_symbol = _result
             _result = 0
-            if operation == "delattr":
+            if operation == "delattr" or operation == "_default_delattr":
                 if _attribute_symbol > 0:
-                    _del_attribute(_attribute_owner, _attribute_symbol, 1)
+                    if operation == "_default_delattr":
+                        _del_attribute_default(_attribute_owner, _attribute_symbol, 1)
+                    else:
+                        _del_attribute(_attribute_owner, _attribute_symbol, 1)
                 else:
                     _raise_error("AttributeError", _join("object has no attribute ", _attribute_name))
             else:

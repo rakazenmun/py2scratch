@@ -11,6 +11,7 @@ const VirtualMachine = require("scratch-vm");
 const root = __dirname;
 const python = process.env.PYTHON || "python";
 const cli = path.join(root, "py2scratch.py");
+const showcaseParts = Array.from({length: 10}, (_, i) => i + 1);
 const fixtures = [
     ["examples/demo.py", ["--native"]],
     ["examples/demo.py", []],
@@ -49,6 +50,8 @@ const fixtures = [
     ["tests/format_and_encoding_apis.py", []],
     ["tests/calendar_csv_diff.py", []],
     ["tests/path_files.py", []],
+    ["tests/path_extended.py", []],
+    ["tests/shlex_extended.py", []],
     ["tests/stream_apis.py", []],
     ["tests/file_compression_apis.py", []],
     ["tests/reflection_context.py", []],
@@ -56,13 +59,16 @@ const fixtures = [
     ["tests/enum_apis.py", []],
     ["tests/typing_apis.py", []],
     ["tests/decimal_apis.py", []],
+    ["tests/decimal_extended.py", []],
+    ["tests/ipaddress_extended.py", []],
+    ["tests/argparse_extended.py", []],
+    ["tests/logging_extended.py", []],
+    ["tests/unittest_extended.py", []],
+    ["tests/dataclasses_extended.py", []],
+    ["tests/object_protocols_extended.py", []],
     ["examples/stdlib_demo.py", []],
     ["examples/showcase.py", ["--presentation"]],
-    ["examples/showcase_part1.py", ["--presentation"]],
-    ["examples/showcase_part2.py", ["--presentation"]],
-    ["examples/showcase_part3.py", ["--presentation"]],
-    ["examples/showcase_part4.py", ["--presentation"]],
-    ["examples/showcase_part5.py", ["--presentation"]],
+    ...showcaseParts.map(index => [`examples/showcase_part${index}.py`, ["--presentation"]]),
 ];
 
 function validate(bytes) {
@@ -146,7 +152,7 @@ async function main() {
                 fixtures.some(([fixture]) => fixture === "examples/" + name) ? "examples/" + name : name
         );
         execFileSync(python, [path.join(root, "split_showcase.py")]);
-        const partModules = [1,2,3,4,5].flatMap(index => {
+        const partModules = showcaseParts.flatMap(index => {
             const src = path.join(root, `examples/showcase_part${index}.py`);
             return execFileSync(python, [src], {encoding: "utf8"}).split("\n")
                 .filter(line => line.includes(" | ")).map(line => line.split(" | ",1)[0]);
@@ -155,7 +161,7 @@ async function main() {
         assert.deepEqual(partModules,moduleNames);
         for (const [name, options, stdinName] of fixtures) {
             if (selection.length && !selection.includes(name)) continue;
-            const showcase = /^examples\/showcase(?:_part[1-5])?\.py$/.test(name);
+            const showcase = /^examples\/showcase(?:_part\d+)?\.py$/.test(name);
             const fullShowcase = name === "examples/showcase.py";
             const source = path.join(root, name);
             const output = path.join(temporary, "project.sb3");
@@ -172,7 +178,7 @@ async function main() {
             const expected = execFileSync(python, [source], {encoding: "utf8",
                 input: stdinPath && readFileSync(stdinPath),
                 env: {...process.env, PYTHONIOENCODING: "utf-8", TZ: "UTC"}}).replace(/\r\n/g, "\n").replace(/\n$/, "");
-            const first = await runProject(vm, showcase || name.endsWith("compression.py") || name.endsWith("file_compression_apis.py") || name.endsWith("portable_types.py") || name.endsWith("tokenization.py") || name.endsWith("numeric_api_expansion.py") || name.endsWith("calendar_csv_diff.py") ? 120000 : 30000);
+            const first = await runProject(vm, showcase || name.endsWith("compression.py") || name.endsWith("file_compression_apis.py") || name.endsWith("portable_types.py") || name.endsWith("tokenization.py") || name.endsWith("numeric_api_expansion.py") || name.endsWith("calendar_csv_diff.py") || name.endsWith("argparse_extended.py") || name.endsWith("logging_extended.py") || name.endsWith("unittest_extended.py") || name.endsWith("decimal_extended.py") || name.endsWith("ipaddress_extended.py") ? 120000 : 30000);
             assert.equal(first.output_list.value.join("\n"), expected, name);
             if (showcase) {
                 const supported = execFileSync(python, [path.join(root, "show_modules.py")], {encoding: "utf8"})
@@ -205,7 +211,7 @@ async function main() {
             }
             console.log(`Passed ${name}${options.includes("--native") ? " (direct blocks)" : options.includes("--presentation") ? " (presentation)" : ""}`);
         }
-        if (selection.length) return;
+        if (selection.length && !selection.includes("--extra")) return;
         const rejected = path.join(temporary, "unsupported.py");
         const unused = path.join(temporary, "unused.sb3");
         await testInput(vm, path.join(root, "examples/input_demo.py"), unused, [

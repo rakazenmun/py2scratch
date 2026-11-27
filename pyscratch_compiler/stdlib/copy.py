@@ -19,7 +19,7 @@ def copy(value, /):
     result = _plain_instance(value)
     if result is not value:
         for name, item in _instance_fields(value).items():
-            setattr(result, name, item)
+            object.__setattr__(result, name, item)
     return result
 
 
@@ -66,7 +66,7 @@ def deepcopy(value, memo=None, /):
                 if result is not value:
                     memo[identity] = result
                     for name, item in _instance_fields(value).items():
-                        setattr(result, name, deepcopy(item, memo))
+                        object.__setattr__(result, name, deepcopy(item, memo))
     memo[identity] = result
     return result
 
@@ -96,7 +96,7 @@ def _reconstruct(original, reduction, memo):
             for attributes in (state, slots):
                 if attributes:
                     for name, value in attributes.items():
-                        setattr(result, name, value)
+                        object.__setattr__(result, name, value)
     if len(reduction) >= 4 and reduction[3] is not None:
         for value in reduction[3]:
             result.append(value if memo is None else deepcopy(value, memo))

@@ -77,17 +77,8 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 ### argparse
 
-- Module names: `ArgumentDefaultsHelpFormatter`, `BooleanOptionalAction`, `FileType`, `HelpFormatter`, `MetavarTypeHelpFormatter`, `RawDescriptionHelpFormatter`, `RawTextHelpFormatter`.
-- `ArgumentParser`: add_subparsers, convert_arg_line_to_args, parse_intermixed_args, parse_known_intermixed_args, register.
 - `ArgumentError`: add_note, args, with_traceback.
 - `ArgumentTypeError`: add_note, args, with_traceback.
-- `BooleanOptionalAction`: format_usage.
-- `HelpFormatter`: add_argument, add_arguments, add_text, add_usage, end_section, format_help, start_section.
-- `ArgumentDefaultsHelpFormatter`: add_argument, add_arguments, add_text, add_usage, end_section, format_help, start_section.
-- `RawDescriptionHelpFormatter`: add_argument, add_arguments, add_text, add_usage, end_section, format_help, start_section.
-- `RawTextHelpFormatter`: add_argument, add_arguments, add_text, add_usage, end_section, format_help, start_section.
-- `MetavarTypeHelpFormatter`: add_argument, add_arguments, add_text, add_usage, end_section, format_help, start_section.
-- `Action`: format_usage.
 
 ### array
 
@@ -179,11 +170,11 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 - Module names: `IEEEContext`, `IEEE_CONTEXT_MAX_BITS`, `SPEC_VERSION`.
 - `Clamped`: add_note, args, with_traceback.
-- `Context`: Emax, Emin, capitals, clamp, copy_decimal, exp, ln, log10, next_minus, next_plus, next_toward, prec, rounding.
+- `Context`: Emax, Emin, capitals, clamp, prec, rounding.
 - `ConversionSyntax`: add_note, args, with_traceback.
 - `Decimal`: conjugate, exp, from_number, imag, ln, log10, next_minus, next_plus, next_toward, real.
 - `DecimalException`: add_note, args, with_traceback.
-- `DecimalTuple`: count, digits, exponent, index, sign.
+- `DecimalTuple`: digits, exponent, sign.
 - `DivisionByZero`: add_note, args, with_traceback.
 - `DivisionImpossible`: add_note, args, with_traceback.
 - `DivisionUndefined`: add_note, args, with_traceback.
@@ -258,7 +249,7 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 ### ipaddress
 
-- Module names: `IPV4LENGTH`, `IPV6LENGTH`, `functools`, `get_mixed_type_key`.
+- Module names: `functools`.
 - `AddressValueError`: add_note, args, with_traceback.
 - `IPv4Address`: ipv6_mapped, is_global, is_private, is_reserved.
 - `IPv4Interface`: hostmask, ip, ipv6_mapped, is_global, is_private, is_reserved.
@@ -435,3 +426,24 @@ This static inventory tracks declared or imported names (including stubs), not r
 - Module names: `DEF_BUF_SIZE`, `adler32_combine`, `crc32_combine`.
 - `error`: add_note, args, with_traceback.
 
+## 0.7.2 compatibility checkpoint
+
+This release expands the existing 64 modules. It does not claim complete Python or standard-library compatibility.
+
+- Argument parsing: subcommands, aliases, custom actions, argument files, intermixed options, and help formatting.
+- Logging: three formatting styles, virtual-file handlers, record factories, handler lookup, custom loggers, and warning capture.
+- Unit testing: fixture lifecycle, cleanup, subtests, warning/log assertions, test loading, and result handling.
+- Dataclasses: InitVar, ClassVar, keyword-only fields, frozen attributes, slotted attribute restrictions, metadata, and replacement.
+- Numeric APIs: Decimal exp, ln, log10, fractional powers, adjacent representable values, context exponent limits and flags, and Fraction constructors.
+- IP addresses: private/global/reserved classification, mapped IPv6 behavior, transition addresses, network properties, and mixed sorting.
+- Paths and tokenization: additional ntpath/posixpath functions, pathlib subclass propagation, and shlex source stacks.
+- Runtime protocols: custom attribute setters/deleters, inherited native methods accessed through their class, exception arguments/notes, and unhashable objects.
+
+### Remaining boundaries
+
+- The inventory does not establish behavioral equivalence for every input, every method signature, or every combination of APIs. Fractional Decimal powers use guard-digit evaluation; fully correct rounding of every edge case is not established.
+- Real operating-system resources, Windows filesystem semantics, environment variables, secure system randomness, processes, network calls, native libraries, threading, asynchronous execution, and arbitrary runtime source imports are not provided by standard Scratch blocks.
+- Reflection does not yet expose full CPython code, frame, source, or traceback objects. Logging caller metadata and exception traceback rendering remain partial. Dynamic unittest discovery and asynchronous test cases remain unsupported.
+- Virtual filesystem paths support ordinary files and directories; symbolic links, hard links, file ownership, and native junctions remain unavailable. Windows paths are lexical on the virtual POSIX platform.
+- Dataclass slots restrict attribute assignment but do not reproduce CPython memory layout or weak references. Some Python object hashing and container comparison semantics remain partial. IP address mixed sorting uses portable numeric keys rather than CPython's internal object tuples.
+- The 64-module showcase is available as one script and ten smaller projects generated by split_showcase.py. The full showcase exceeds the sharing-size target; the verification suite checks each smaller project against the 5,000,000-byte project JSON limit.

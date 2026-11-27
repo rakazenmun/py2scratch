@@ -1,4 +1,5 @@
 from posixpath import _common_parts, _path, commonprefix
+from _genericpath import exists, lexists, isfile, isdir, getsize, getmtime, getatime, getctime, samefile, sameopenfile, samestat
 
 sep = "\\"
 altsep = "/"
@@ -8,6 +9,8 @@ pardir = ".."
 extsep = "."
 defpath = ".;C:\\bin"
 devnull = "nul"
+ALLOW_MISSING = object()
+supports_unicode_filenames = True
 
 
 def normcase(s):
@@ -137,3 +140,37 @@ def relpath(path, start="."):
     origin = [part for part in base_tail.split("\\") if part and part != "."]
     common = len(_common_parts([target, origin], [[normcase(item) for item in target], [normcase(item) for item in origin]]))
     return "\\".join([".."] * (len(origin) - common) + target[common:]) or "."
+
+# The Scratch filesystem is POSIX-like; Windows paths remain lexical.
+def abspath(path):
+    from _vfs import getcwd
+    path = _path(path)
+    return normpath(path if isabs(path) else join(getcwd(), path))
+
+
+def realpath(path, *, strict=False):
+    return abspath(path)
+
+
+def expanduser(path):
+    # No Windows user environment is inherited by a Scratch project.
+    return _path(path)
+
+
+def expandvars(path):
+    return _path(path)
+
+
+def islink(path):
+    _path(path)
+    return False
+
+
+def isjunction(path):
+    _path(path)
+    return False
+
+
+def ismount(path):
+    drive, root, rest = splitroot(abspath(path))
+    return not rest and (bool(root) or drive.startswith("\\"))
