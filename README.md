@@ -2,7 +2,7 @@
 
 Showcase:
 
-https://github.com/user-attachments/assets/994d597d-9a93-4ab3-948a-1d3c1870ab3e
+<img width="800" height="450" alt="py2scratch_demo" src="https://github.com/user-attachments/assets/fb3e4d14-8f7e-42b7-b2db-b31df7cb74b1" />
 
 ## Usage
 Download py2scratch.py  
