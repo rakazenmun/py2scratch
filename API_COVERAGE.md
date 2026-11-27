@@ -1,14 +1,14 @@
 # API coverage
 
-- Declared module-level names: **1248/1646 (75.8%)**.
-- Declared class members: **1265/2115 (59.8%)**.
-- Combined declared surface: **2513/3761 (66.8%)**.
+- Declared module-level names: **1303/1646 (79.2%)**.
+- Declared class members: **1439/2115 (68.0%)**.
+- Combined declared surface: **2742/3761 (72.9%)**.
 
 This static inventory tracks declared or imported names (including stubs), not runtime compatibility. It excludes wildcard imports, constructor attributes, imported base classes, and dynamic factories. Actual behavior is tested separately using differential Scratch VM tests.
 
 | Module | Top-level names | Class members |
 | --- | ---: | ---: |
-| `argparse` | 11/18 | 13/61 |
+| `argparse` | 18/18 | 55/61 |
 | `array` | 3/3 | 38/42 |
 | `base64` | 20/22 | 0/0 |
 | `binascii` | 14/30 | 0/6 |
@@ -23,12 +23,12 @@ This static inventory tracks declared or imported names (including stubs), not r
 | `copy` | 3/4 | 0/3 |
 | `copyreg` | 5/5 | 0/0 |
 | `csv` | 21/21 | 34/34 |
-| `dataclasses` | 12/13 | 0/17 |
+| `dataclasses` | 13/13 | 0/17 |
 | `datetime` | 9/9 | 78/96 |
-| `decimal` | 37/40 | 107/177 |
+| `decimal` | 37/40 | 125/177 |
 | `difflib` | 12/12 | 13/18 |
 | `fnmatch` | 4/5 | 0/0 |
-| `fractions` | 1/1 | 3/11 |
+| `fractions` | 1/1 | 8/11 |
 | `functools` | 14/15 | 1/4 |
 | `getopt` | 4/4 | 0/10 |
 | `graphlib` | 2/2 | 6/9 |
@@ -37,23 +37,23 @@ This static inventory tracks declared or imported names (including stubs), not r
 | `html` | 2/2 | 0/0 |
 | `inspect` | 44/107 | 14/106 |
 | `io` | 22/24 | 72/82 |
-| `ipaddress` | 15/19 | 80/135 |
+| `ipaddress` | 18/19 | 115/135 |
 | `itertools` | 20/20 | 0/1 |
 | `json` | 7/7 | 0/0 |
 | `keyword` | 4/4 | 0/0 |
-| `logging` | 34/45 | 62/127 |
+| `logging` | 45/45 | 125/127 |
 | `math` | 61/68 | 0/0 |
-| `ntpath` | 21/44 | 0/0 |
+| `ntpath` | 41/44 | 0/0 |
 | `operator` | 55/57 | 0/0 |
-| `pathlib` | 6/7 | 200/279 |
-| `posixpath` | 38/43 | 0/0 |
+| `pathlib` | 6/7 | 206/279 |
+| `posixpath` | 41/43 | 0/0 |
 | `pprint` | 7/7 | 4/5 |
 | `queue` | 6/7 | 27/36 |
 | `quopri` | 4/4 | 0/0 |
 | `random` | 25/26 | 24/50 |
 | `re` | 30/32 | 31/61 |
 | `reprlib` | 3/3 | 11/12 |
-| `shlex` | 4/4 | 3/8 |
+| `shlex` | 4/4 | 8/8 |
 | `stat` | 81/100 | 0/0 |
 | `statistics` | 20/22 | 13/16 |
 | `string` | 12/12 | 8/17 |
@@ -68,7 +68,7 @@ This static inventory tracks declared or imported names (including stubs), not r
 | `types` | 19/35 | 3/3 |
 | `typing` | 97/106 | 2/70 |
 | `unicodedata` | 12/23 | 0/14 |
-| `unittest` | 11/22 | 0/0 |
+| `unittest` | 21/22 | 0/0 |
 | `uuid` | 9/27 | 15/20 |
 | `warnings` | 8/9 | 0/0 |
 | `zlib` | 28/31 | 0/3 |
@@ -153,7 +153,6 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 ### dataclasses
 
-- Module names: `InitVar`.
 - `Field`: compare, default, default_factory, doc, hash, init, kw_only, metadata, name, repr, type.
 - `FrozenInstanceError`: add_note, args, name, obj, with_traceback.
 - `InitVar`: type.
@@ -172,7 +171,7 @@ This static inventory tracks declared or imported names (including stubs), not r
 - `Clamped`: add_note, args, with_traceback.
 - `Context`: Emax, Emin, capitals, clamp, prec, rounding.
 - `ConversionSyntax`: add_note, args, with_traceback.
-- `Decimal`: conjugate, exp, from_number, imag, ln, log10, next_minus, next_plus, next_toward, real.
+- `Decimal`: from_number.
 - `DecimalException`: add_note, args, with_traceback.
 - `DecimalTuple`: digits, exponent, sign.
 - `DivisionByZero`: add_note, args, with_traceback.
@@ -197,7 +196,7 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 ### fractions
 
-- `Fraction`: conjugate, denominator, from_decimal, from_float, from_number, imag, numerator, real.
+- `Fraction`: denominator, from_number, numerator.
 
 ### functools
 
@@ -251,12 +250,11 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 - Module names: `functools`.
 - `AddressValueError`: add_note, args, with_traceback.
-- `IPv4Address`: ipv6_mapped, is_global, is_private, is_reserved.
-- `IPv4Interface`: hostmask, ip, ipv6_mapped, is_global, is_private, is_reserved.
-- `IPv4Network`: broadcast_address, compare_networks, hostmask, is_global, is_link_local, is_loopback, is_multicast, is_private, is_reserved, is_unspecified, num_addresses, prefixlen, reverse_pointer.
-- `IPv6Address`: is_global, is_private, is_reserved, sixtofour, teredo.
-- `IPv6Interface`: hostmask, ip, is_global, is_private, is_reserved, sixtofour, teredo.
-- `IPv6Network`: broadcast_address, compare_networks, hostmask, is_global, is_link_local, is_loopback, is_multicast, is_private, is_reserved, is_site_local, is_unspecified, num_addresses, prefixlen, reverse_pointer.
+- `IPv4Address`: ipv6_mapped.
+- `IPv4Interface`: hostmask, ip, ipv6_mapped.
+- `IPv4Network`: broadcast_address, hostmask, num_addresses, prefixlen.
+- `IPv6Interface`: hostmask, ip.
+- `IPv6Network`: broadcast_address, hostmask, num_addresses, prefixlen.
 - `NetmaskValueError`: add_note, args, with_traceback.
 
 ### itertools
@@ -265,15 +263,7 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 ### logging
 
-- Module names: `BufferingFormatter`, `FileHandler`, `captureWarnings`, `getHandlerByName`, `getHandlerNames`, `getLogRecordFactory`, `getLoggerClass`, `makeLogRecord`, `raiseExceptions`, `setLogRecordFactory`, `setLoggerClass`.
-- `BufferingFormatter`: format, formatFooter, formatHeader.
-- `FileHandler`: acquire, addFilter, close, createLock, emit, filter, flush, format, get_name, handle, handleError, name, release, removeFilter, setFormatter, setLevel, setStream, set_name, terminator.
-- `Formatter`: converter, default_msec_format, default_time_format, formatException, formatMessage, formatStack, formatTime, usesTime.
-- `Handler`: acquire, createLock, get_name, handleError, name, release, set_name.
-- `Logger`: callHandlers, findCaller, getChildren, makeRecord, manager, root.
-- `LoggerAdapter`: exception, getEffectiveLevel, hasHandlers, isEnabledFor, manager, name, setLevel, warn.
-- `NullHandler`: acquire, createLock, get_name, handleError, name, release, set_name.
-- `StreamHandler`: acquire, createLock, get_name, handleError, name, release, set_name.
+- `Logger`: manager, root.
 
 ### math
 
@@ -281,7 +271,7 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 ### ntpath
 
-- Module names: `ALLOW_MISSING`, `ALL_BUT_LAST`, `abspath`, `exists`, `expanduser`, `expandvars`, `getatime`, `getctime`, `getmtime`, `getsize`, `isdevdrive`, `isdir`, `isfile`, `isjunction`, `islink`, `ismount`, `isreserved`, `lexists`, `realpath`, `samefile`, `sameopenfile`, `samestat`, `supports_unicode_filenames`.
+- Module names: `ALL_BUT_LAST`, `isdevdrive`, `isreserved`.
 
 ### operator
 
@@ -291,16 +281,16 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 - Module names: `UnsupportedOperation`.
 - `UnsupportedOperation`: add_note, args, with_traceback.
-- `PurePath`: full_match, parser, with_segments.
-- `PurePosixPath`: full_match, parser, with_segments.
-- `PureWindowsPath`: full_match, parser, with_segments.
-- `Path`: copy, copy_into, from_uri, full_match, info, move, move_into, parser, with_segments.
-- `PosixPath`: copy, copy_into, from_uri, full_match, info, move, move_into, parser, with_segments.
-- `WindowsPath`: absolute, chmod, copy, copy_into, cwd, exists, expanduser, from_uri, full_match, glob, group, hardlink_to, home, info, is_block_device, is_char_device, is_dir, is_fifo, is_file, is_junction, is_mount, is_socket, is_symlink, iterdir, lchmod, lstat, mkdir, move, move_into, open, owner, parser, read_bytes, read_text, readlink, rename, replace, resolve, rglob, rmdir, samefile, stat, symlink_to, touch, unlink, walk, with_segments, write_bytes, write_text.
+- `PurePath`: full_match, parser.
+- `PurePosixPath`: full_match, parser.
+- `PureWindowsPath`: full_match, parser.
+- `Path`: copy, copy_into, from_uri, full_match, info, move, move_into, parser.
+- `PosixPath`: copy, copy_into, from_uri, full_match, info, move, move_into, parser.
+- `WindowsPath`: absolute, chmod, copy, copy_into, cwd, exists, expanduser, from_uri, full_match, glob, group, hardlink_to, home, info, is_block_device, is_char_device, is_dir, is_fifo, is_file, is_junction, is_mount, is_socket, is_symlink, iterdir, lchmod, lstat, mkdir, move, move_into, open, owner, parser, read_bytes, read_text, readlink, rename, replace, resolve, rglob, rmdir, samefile, stat, symlink_to, touch, unlink, walk, write_bytes, write_text.
 
 ### posixpath
 
-- Module names: `ALLOW_MISSING`, `ALL_BUT_LAST`, `isdevdrive`, `isjunction`, `supports_unicode_filenames`.
+- Module names: `ALL_BUT_LAST`, `isdevdrive`.
 
 ### pprint
 
@@ -333,10 +323,6 @@ This static inventory tracks declared or imported names (including stubs), not r
 ### reprlib
 
 - `Repr`: repr_frozenset.
-
-### shlex
-
-- `shlex`: error_leader, pop_source, punctuation_chars, push_source, sourcehook.
 
 ### stat
 
@@ -409,7 +395,7 @@ This static inventory tracks declared or imported names (including stubs), not r
 
 ### unittest
 
-- Module names: `FunctionTestCase`, `IsolatedAsyncioTestCase`, `TextTestResult`, `addModuleCleanup`, `doModuleCleanups`, `enterModuleContext`, `installHandler`, `main`, `registerResult`, `removeHandler`, `removeResult`.
+- Module names: `IsolatedAsyncioTestCase`.
 
 ### uuid
 
@@ -426,24 +412,3 @@ This static inventory tracks declared or imported names (including stubs), not r
 - Module names: `DEF_BUF_SIZE`, `adler32_combine`, `crc32_combine`.
 - `error`: add_note, args, with_traceback.
 
-## 0.7.2 compatibility checkpoint
-
-This release expands the existing 64 modules. It does not claim complete Python or standard-library compatibility.
-
-- Argument parsing: subcommands, aliases, custom actions, argument files, intermixed options, and help formatting.
-- Logging: three formatting styles, virtual-file handlers, record factories, handler lookup, custom loggers, and warning capture.
-- Unit testing: fixture lifecycle, cleanup, subtests, warning/log assertions, test loading, and result handling.
-- Dataclasses: InitVar, ClassVar, keyword-only fields, frozen attributes, slotted attribute restrictions, metadata, and replacement.
-- Numeric APIs: Decimal exp, ln, log10, fractional powers, adjacent representable values, context exponent limits and flags, and Fraction constructors.
-- IP addresses: private/global/reserved classification, mapped IPv6 behavior, transition addresses, network properties, and mixed sorting.
-- Paths and tokenization: additional ntpath/posixpath functions, pathlib subclass propagation, and shlex source stacks.
-- Runtime protocols: custom attribute setters/deleters, inherited native methods accessed through their class, exception arguments/notes, and unhashable objects.
-
-### Remaining boundaries
-
-- The inventory does not establish behavioral equivalence for every input, every method signature, or every combination of APIs. Fractional Decimal powers use guard-digit evaluation; fully correct rounding of every edge case is not established.
-- Real operating-system resources, Windows filesystem semantics, environment variables, secure system randomness, processes, network calls, native libraries, threading, asynchronous execution, and arbitrary runtime source imports are not provided by standard Scratch blocks.
-- Reflection does not yet expose full CPython code, frame, source, or traceback objects. Logging caller metadata and exception traceback rendering remain partial. Dynamic unittest discovery and asynchronous test cases remain unsupported.
-- Virtual filesystem paths support ordinary files and directories; symbolic links, hard links, file ownership, and native junctions remain unavailable. Windows paths are lexical on the virtual POSIX platform.
-- Dataclass slots restrict attribute assignment but do not reproduce CPython memory layout or weak references. Some Python object hashing and container comparison semantics remain partial. IP address mixed sorting uses portable numeric keys rather than CPython's internal object tuples.
-- The 64-module showcase is available as one script and ten smaller projects generated by split_showcase.py. The full showcase exceeds the sharing-size target; the verification suite checks each smaller project against the 5,000,000-byte project JSON limit.
