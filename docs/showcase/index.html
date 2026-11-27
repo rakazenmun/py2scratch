@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>py2scratch - showcase</title>
+  <link rel="preload" as="image" href="/background.webp" fetchpriority="high">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.png" type="image/png">
+</head>
+<body>
+  <main class="wide">
+    <nav>
+      <a href="/">Home</a>
+      <a class="active" href="/docs/">Docs</a>
+      <a href="https://github.com/rakazenmun/py2scratch">GitHub</a>
+      <a href="https://scratch.mit.edu/studios/52192287">Scratch Studio</a>
+    </nav>
+
+    <div class="docs">
+      <aside class="sidebar">
+        <a href="/docs/">Getting started</a>
+        <a href="/docs/cli/">CLI options</a>
+        <a href="/docs/input/">Input and contests</a>
+        <a href="/docs/files/">Virtual filesystem</a>
+        <a href="/docs/language/">Language support</a>
+        <a href="/docs/modules/">Modules</a>
+        <a class="active" href="/docs/showcase/">Showcase</a>
+        <a href="/docs/verify/">Verify the build</a>
+      </aside>
+      <article class="content">
+        <h1>showcase</h1>
+<p>The repository includes source examples instead of generated Scratch projects.
+<code>examples/showcase.py</code> demonstrates the 64 bundled modules. Generate the five
+smaller, Scratch-uploadable showcase scripts and compile a part:</p>
+<pre><code class="language-sh">python split_showcase.py
+python -c &quot;from pathlib import Path; Path('examples/showcase.in').write_bytes(b'')&quot;
+python py2scratch.py --presentation --stdin-file examples/showcase.in examples/showcase_part1.py showcase_part1.sb3
+</code></pre>
+<p>Repeat for parts 2–5. The full combined showcase can exceed Scratch's 5 MB project
+JSON limit. The five numbered parts were checked individually in the Scratch VM.
+Run <code>python show_modules.py</code> to list bundled modules.</p>
+<p>Try interactive keyboard input:</p>
+<pre><code class="language-sh">python py2scratch.py examples/input_demo.py input_demo.sb3
+</code></pre>
+<p>Load the project, click the green flag, and answer the prompts. Keep the hidden
+<strong>Python input decoder</strong> sprite when editing projects that use interactive input.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

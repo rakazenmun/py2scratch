@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>py2scratch - input and contests</title>
+  <link rel="preload" as="image" href="/background.webp" fetchpriority="high">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.png" type="image/png">
+</head>
+<body>
+  <main class="wide">
+    <nav>
+      <a href="/">Home</a>
+      <a class="active" href="/docs/">Docs</a>
+      <a href="https://github.com/rakazenmun/py2scratch">GitHub</a>
+      <a href="https://scratch.mit.edu/studios/52192287">Scratch Studio</a>
+    </nav>
+
+    <div class="docs">
+      <aside class="sidebar">
+        <a href="/docs/">Getting started</a>
+        <a href="/docs/cli/">CLI options</a>
+        <a class="active" href="/docs/input/">Input and contests</a>
+        <a href="/docs/files/">Virtual filesystem</a>
+        <a href="/docs/language/">Language support</a>
+        <a href="/docs/modules/">Modules</a>
+        <a href="/docs/showcase/">Showcase</a>
+        <a href="/docs/verify/">Verify the build</a>
+      </aside>
+      <article class="content">
+        <h1>input and contests</h1>
+<h2>Interactive input</h2>
+<p>Try interactive keyboard input:</p>
+<pre><code class="language-sh">python py2scratch.py examples/input_demo.py input_demo.sb3
+</code></pre>
+<p>Load the project, click the green flag, and answer the prompts. Keep the hidden
+<strong>Python input decoder</strong> sprite when editing projects that use interactive input.</p>
+<h2>Competitive programming</h2>
+<p>Compile the included Dijkstra example:</p>
+<pre><code class="language-sh">python py2scratch.py --stdin-file examples/contest_demo.in examples/contest_demo.py contest_demo.sb3
+</code></pre>
+<p>Load <code>contest_demo.sb3</code> in Scratch and click the green flag. It runs Dijkstra’s algorithm on the input in <code>examples/contest_demo.in</code> and prints <code>0 3 5 6 11 -1</code>. The first input line contains the number of vertices, the number of directed edges, and the source vertex. Each remaining line contains an edge’s endpoints and weight.</p>
+<p>To test your own solution, write the sample input to a UTF-8 text file and embed it at compile time.</p>
+<pre><code class="language-powershell">python py2scratch.py --stdin-file sample.in solve.py solve.sb3
+</code></pre>
+<p>You can use <code>input()</code>, <code>sys.stdin.readline()</code>, or <code>sys.stdin.read().split()</code> to read text. For a buffered contest template, use <code>map(int, sys.stdin.buffer.read().split())</code>. The green flag rewinds embedded input. Choose text or buffered reads for each run. With no embedded file, <code>input()</code> and <code>sys.stdin.readline()</code> prompt for one line.</p>
+<p>Use Scratch to step through small cases. Run large cases and measure contest time limits with Python. The same <code>.py</code> file also runs directly with CPython.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Available APIs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sys</code></td>
+<td>Text and buffered stdin, text stdout, recursion limit, <code>maxsize</code>, and <code>exit</code></td>
+</tr>
+<tr>
+<td><code>bisect</code></td>
+<td><code>bisect_left</code>, <code>bisect_right</code>, <code>bisect</code>, and all three <code>insort</code> variants with <code>key</code></td>
+</tr>
+<tr>
+<td><code>heapq</code></td>
+<td>Min-heap operations, <code>merge</code>, <code>nlargest</code>, <code>nsmallest</code>, and lexicographic tuple priorities</td>
+</tr>
+<tr>
+<td><code>collections</code></td>
+<td><code>deque</code> with bounded capacity and operations at both ends, <code>Counter</code> with count arithmetic, <code>defaultdict</code>, <code>OrderedDict</code>, <code>namedtuple</code> with tuple indexing, unpacking, ordering, and tuple keys</td>
+</tr>
+<tr>
+<td><code>math</code></td>
+<td><code>gcd</code>, <code>lcm</code>, <code>isqrt</code>, <code>comb</code>, <code>perm</code>, <code>factorial</code>, <code>prod</code>, <code>inf</code>, <code>nan</code>, finite checks, logarithms, trigonometry, <code>isclose</code>, <code>hypot</code>, and <code>dist</code></td>
+</tr>
+<tr>
+<td><code>itertools</code></td>
+<td><code>accumulate</code>, <code>batched</code>, <code>tee</code>, <code>chain</code>, <code>combinations</code>, <code>combinations_with_replacement</code>, <code>compress</code>, <code>count</code>, <code>cycle</code>, <code>dropwhile</code>, <code>filterfalse</code>, <code>groupby</code>, <code>islice</code>, <code>pairwise</code>, <code>permutations</code>, <code>product</code>, <code>repeat</code>, <code>starmap</code>, <code>takewhile</code>, <code>zip_longest</code></td>
+</tr>
+<tr>
+<td><code>typing</code></td>
+<td>Function, class and variable annotations, generic aliases, union types, <code>TypeVar</code>, <code>Optional</code>, <code>Literal</code>, <code>cast</code>, metadata access</td>
+</tr>
+<tr>
+<td><code>dataclasses</code></td>
+<td>Mutable records with generated constructors, default factories, comparison, ordering, keyword-only fields, <code>fields</code>, <code>asdict</code>, <code>astuple</code>, <code>replace</code>, <code>make_dataclass</code></td>
+</tr>
+<tr>
+<td><code>cmath</code></td>
+<td>Complex literals and arithmetic, integer powers, conjugation, polar coordinates, logarithms, square roots, trigonometric and hyperbolic functions, finite checks</td>
+</tr>
+<tr>
+<td><code>time</code></td>
+<td>Scratch-backed wall clock, monotonic timers, sleep, UTC conversion, and selected date formatting</td>
+</tr>
+<tr>
+<td><code>timeit</code></td>
+<td>Callable statements and setup functions, repeat, and automatic iteration counts</td>
+</tr>
+<tr>
+<td><code>functools</code></td>
+<td><code>cache</code>, <code>lru_cache</code>, <code>reduce</code>, <code>partial</code>, <code>cmp_to_key</code></td>
+</tr>
+<tr>
+<td><code>operator</code></td>
+<td>Common arithmetic, comparison, and indexing functions, <code>itemgetter</code>, <code>attrgetter</code>, <code>methodcaller</code></td>
+</tr>
+<tr>
+<td><code>statistics</code></td>
+<td><code>mean</code>, <code>median</code>, <code>median_low</code>, <code>median_high</code>, <code>mode</code>, <code>multimode</code></td>
+</tr>
+<tr>
+<td><code>string</code></td>
+<td>ASCII, digit, punctuation, whitespace, and printable constants</td>
+</tr>
+</tbody>
+</table></div>
+<p>The compiler bundles these implementations into the project. Container adapters cover the listed operations with Scratch runtime types. Text and bytes cover the common operations needed to parse contest input, including whitespace splitting, slicing, and numeric conversion.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

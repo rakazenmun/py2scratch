@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>py2scratch - modules</title>
+  <link rel="preload" as="image" href="/background.webp" fetchpriority="high">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.png" type="image/png">
+</head>
+<body>
+  <main class="wide">
+    <nav>
+      <a href="/">Home</a>
+      <a class="active" href="/docs/">Docs</a>
+      <a href="https://github.com/rakazenmun/py2scratch">GitHub</a>
+      <a href="https://scratch.mit.edu/studios/52192287">Scratch Studio</a>
+    </nav>
+
+    <div class="docs">
+      <aside class="sidebar">
+        <a href="/docs/">Getting started</a>
+        <a href="/docs/cli/">CLI options</a>
+        <a href="/docs/input/">Input and contests</a>
+        <a href="/docs/files/">Virtual filesystem</a>
+        <a href="/docs/language/">Language support</a>
+        <a class="active" href="/docs/modules/">Modules</a>
+        <a href="/docs/showcase/">Showcase</a>
+        <a href="/docs/verify/">Verify the build</a>
+      </aside>
+      <article class="content">
+        <h1>modules</h1>
+<p>Run <code>python show_modules.py</code> to list bundled modules.</p>
+<h2>Additional standard-library modules</h2>
+<p>Run <code>python py2scratch.py examples/stdlib_demo.py stdlib_demo.sb3</code>, then load the generated project in Scratch and click the green flag. The sample uses <code>random</code>, <code>fractions</code>, <code>io</code>, and <code>json</code> to print <code>{"average": "16/3", "picks": [6, 3, 7]}</code>.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Available APIs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>random</code></td>
+<td>Mersenne Twister with CPython-compatible integer seeding and state, random bits and bytes, <code>randrange</code>, <code>randint</code>, <code>choice</code>, <code>choices</code>, <code>sample</code>, <code>shuffle</code>, and selected distributions</td>
+</tr>
+<tr>
+<td><code>fractions</code></td>
+<td><code>Fraction</code> from integers, floats, and strings, rational arithmetic and comparisons, rounding, and <code>limit_denominator</code></td>
+</tr>
+<tr>
+<td><code>json</code></td>
+<td><code>dumps</code>, <code>loads</code>, <code>dump</code>, <code>load</code>, encoder and decoder classes, indentation, sorting, parsing hooks, and decode error positions</td>
+</tr>
+<tr>
+<td><code>io</code></td>
+<td><code>StringIO</code>, <code>BytesIO</code>, seeking, truncation, line reads and writes, and context managers</td>
+</tr>
+<tr>
+<td><code>base64</code></td>
+<td>Base16, Base32, Base32hex, Base64, URL-safe Base64, and stream encoding and decoding</td>
+</tr>
+<tr>
+<td><code>binascii</code></td>
+<td>Hex conversions, Base64 conversion, <code>crc32</code>, and <code>crc_hqx</code></td>
+</tr>
+<tr>
+<td><code>copy</code></td>
+<td>Shallow and deep copies of containers and user instances, including cycles, shared references, and custom copy hooks</td>
+</tr>
+<tr>
+<td><code>queue</code></td>
+<td>FIFO, LIFO, priority, and simple queues for immediate operations in the Scratch interpreter</td>
+</tr>
+<tr>
+<td><code>colorsys</code></td>
+<td>RGB conversions with HSV, HLS, and YIQ</td>
+</tr>
+<tr>
+<td><code>keyword</code></td>
+<td>Python 3.12 keyword and soft-keyword checks</td>
+</tr>
+</tbody>
+</table></div>
+<p>Strings and bytes support ASCII, Latin-1, UTF-8, and UTF-16 codecs. Queue operations that would have to wait on another thread raise immediately. Fraction values support numeric protocols in expressions. The runtime uses object identity for custom objects looked up as dictionary keys.</p>
+<h2>Expanded module coverage</h2>
+<p>This release covers selected APIs from <strong>64 of the 212 public top-level modules in Python 3.12</strong>, or <strong>30.2% by module count</strong>. Each module has a working example in <code>examples/showcase.py</code>. Coverage counts modules with tested APIs. The implementation of individual modules varies by API.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Module</th>
+<th>Available APIs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>array</code></td>
+<td>Typed numeric and Unicode arrays, list operations, byte conversion, and file-like streams</td>
+</tr>
+<tr>
+<td><code>calendar</code></td>
+<td>Leap years, weekdays, month ranges and grids, text calendars, and <code>timegm</code></td>
+</tr>
+<tr>
+<td><code>codecs</code></td>
+<td>Codec lookup and registration, Unicode encodings, selected binary transforms, and buffered incremental codecs</td>
+</tr>
+<tr>
+<td><code>configparser</code></td>
+<td>Read and write in-memory INI data, section proxies, typed getters, and basic and extended interpolation</td>
+</tr>
+<tr>
+<td><code>contextlib</code></td>
+<td><code>contextmanager</code>, <code>ExitStack</code>, <code>ContextDecorator</code>, <code>closing</code>, <code>suppress</code>, and <code>nullcontext</code></td>
+</tr>
+<tr>
+<td><code>csv</code></td>
+<td>Readers and writers, dictionary rows, dialect settings, escaping, quoted multiline fields, and field size limits</td>
+</tr>
+<tr>
+<td><code>datetime</code></td>
+<td>Dates, times, durations, fixed-offset timezones, ISO parsing and formatting, arithmetic, and selected <code>strftime</code> fields</td>
+</tr>
+<tr>
+<td><code>decimal</code></td>
+<td>Decimal construction, arithmetic, comparisons, context precision, rounding, traps for selected signals, and quantization</td>
+</tr>
+<tr>
+<td><code>difflib</code></td>
+<td><code>SequenceMatcher</code>, matching blocks and opcodes, close matches, unified diffs, and restoring lines from deltas</td>
+</tr>
+<tr>
+<td><code>fnmatch</code></td>
+<td>Wildcard, character-range, and negated-character matching, filtering, and regex translation</td>
+</tr>
+<tr>
+<td><code>getopt</code></td>
+<td>Short and long options, bundled short options, and GNU-style operand handling</td>
+</tr>
+<tr>
+<td><code>graphlib</code></td>
+<td>Incremental and static topological sorting, predecessor tracking, and cycle reporting</td>
+</tr>
+<tr>
+<td><code>html</code></td>
+<td>Escaping, named HTML5 entities, and numeric references</td>
+</tr>
+<tr>
+<td><code>ntpath</code></td>
+<td>Lexical Windows paths, drive/root splitting, normalization, joins, and relative and common paths</td>
+</tr>
+<tr>
+<td><code>pathlib</code></td>
+<td>Pure POSIX and Windows paths, properties, pattern matching, relative paths, suffix replacement, and file URIs</td>
+</tr>
+<tr>
+<td><code>posixpath</code></td>
+<td>Lexical POSIX paths, joining, drive/root/extension splitting, normalization, and relative and common paths</td>
+</tr>
+<tr>
+<td><code>pprint</code></td>
+<td>Pretty-printing lists and mappings, width, depth, indentation, key ordering, and recursion detection</td>
+</tr>
+<tr>
+<td><code>quopri</code></td>
+<td>Quoted-printable bytes and file-like streams, with header mode</td>
+</tr>
+<tr>
+<td><code>re</code></td>
+<td>String patterns, matching and substitution, groups and backreferences, character classes, lookahead, and common flags</td>
+</tr>
+<tr>
+<td><code>shlex</code></td>
+<td>Shell-style tokenization, quoting, joining, and punctuation tokens</td>
+</tr>
+<tr>
+<td><code>struct</code></td>
+<td>Standard and LP64 little-endian native layouts, signed and unsigned fields, byte strings, IEEE floats, and streaming unpack</td>
+</tr>
+<tr>
+<td><code>textwrap</code></td>
+<td>Wrap, fill, shorten, dedent, indent, and <code>TextWrapper</code> options</td>
+</tr>
+<tr>
+<td><code>types</code></td>
+<td><code>SimpleNamespace</code>, live read-only mappings, <code>resolve_bases</code>, generic aliases, and union type metadata</td>
+</tr>
+<tr>
+<td><code>argparse</code></td>
+<td>Explicit argument lists, typed options, positional arguments, defaults, choices, common actions, groups, short-option clusters, and contextual usage</td>
+</tr>
+<tr>
+<td><code>copyreg</code></td>
+<td>Reduction registration integrated with <code>copy</code> and <code>deepcopy</code>, extension registration</td>
+</tr>
+<tr>
+<td><code>gzip</code></td>
+<td>In-memory compression and decompression, gzip members and checksum verification</td>
+</tr>
+<tr>
+<td><code>inspect</code></td>
+<td>Type predicates, member lookup, annotations, MRO, signatures and argument binding for compiled Python functions and methods</td>
+</tr>
+<tr>
+<td><code>ipaddress</code></td>
+<td>IPv4/IPv6 addresses, network prefixes, packed bytes, interfaces, subnet iteration and merging address ranges</td>
+</tr>
+<tr>
+<td><code>logging</code></td>
+<td>Loggers, levels, filters, stream handlers, adapters, and percent-style formatters</td>
+</tr>
+<tr>
+<td><code>reprlib</code></td>
+<td>Bounded recursive representations, customizable length/depth, and recursion-safe representation decorators</td>
+</tr>
+<tr>
+<td><code>stat</code></td>
+<td>File-kind constants, permission and mode masks, and <code>filemode</code> formatting</td>
+</tr>
+<tr>
+<td><code>stringprep</code></td>
+<td>RFC 3454 character tables, B.2 and B.3 mapping</td>
+</tr>
+<tr>
+<td><code>token</code></td>
+<td>Python 3.12 token constants, token names, and exact operator types</td>
+</tr>
+<tr>
+<td><code>tokenize</code></td>
+<td>Tokenize ordinary Python source lines and in-memory byte streams; token coordinates, indentation, comments, strings, numbers, and untokenization</td>
+</tr>
+<tr>
+<td><code>unicodedata</code></td>
+<td>Unicode property and decomposition tables, digit/decimal/numeric values, NFC/NFD/NFKC/NFKD normalization</td>
+</tr>
+<tr>
+<td><code>unittest</code></td>
+<td>Test cases and suites, assertions, exception contexts, loading test methods, skip/expected-failure decorators, and result collection</td>
+</tr>
+<tr>
+<td><code>uuid</code></td>
+<td>UUID parsing, integer and byte transformations, field access, namespace constants, and version/variant bits</td>
+</tr>
+<tr>
+<td><code>warnings</code></td>
+<td>Warning categories, filters, explicit warnings, warning recording and suppression</td>
+</tr>
+<tr>
+<td><code>zlib</code></td>
+<td>Adler-32 and CRC-32, stored and fixed-Huffman compression, stored/fixed/dynamic-Huffman decompression, raw/zlib/gzip streams</td>
+</tr>
+</tbody>
+</table></div>
+<p>The path and config adapters work with strings and file-like streams. Concrete POSIX paths and file-backed operations use a project-local virtual filesystem. Host filesystems, host timezones, non-C locale formatting, and subprocesses remain outside the runtime. The regex engine accepts string patterns and a subset of Python regex syntax. Lookbehind, atomic groups, and bytes patterns remain unsupported. Struct’s native formats use a fixed little-endian LP64 layout. Use explicit <code>&lt;</code> or <code>&gt;</code> formats for portable numeric layouts.</p>
+<p>The adapters are designed for portable computation. Complex numbers use Scratch double arithmetic and are implemented as user objects, with integer exponents supported. Generic type annotations execute or preserve their string representation with <code>from __future__ import annotations</code>. Resolving string annotations through <code>get_type_hints</code> and <code>inspect.get_annotations(eval_str=True)</code> requires explicit name mappings. Runtime generic type enforcement, arbitrary metaclasses, type-parameter declaration syntax, and frozen/slot/hash dataclass options need more runtime work. Namedtuple fields are immutable.</p>
+<p>Timing uses Scratch's clock, and the monotonic timer is relative to the Scratch session. <code>timeit</code> takes callables. The portable timezone is UTC; actual host timezone and process CPU timers are unavailable. <code>argparse</code> takes explicit argument lists. Logging and test output can be directed into memory streams. Stack-derived warning locations, full source-text introspection, test discovery on the host disk, and native tracebacks are outside the supported APIs. The tokenizer covers ordinary source tokens, with f-string token internals unsupported. UUID generation using host entropy or hardware identifiers is unavailable. The compressor supports portable in-memory streams, with a fixed-Huffman encoder and stored blocks; compression ratios can differ from CPython. Streaming compression objects, preset dictionaries, and gzip files are available for the virtual filesystem. Compressed bytes need not match the host zlib encoder byte-for-byte. The Unicode database is generated from the compiler's host Python version.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

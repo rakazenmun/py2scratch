@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>py2scratch - verify the build</title>
+  <link rel="preload" as="image" href="/background.webp" fetchpriority="high">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.png" type="image/png">
+</head>
+<body>
+  <main class="wide">
+    <nav>
+      <a href="/">Home</a>
+      <a class="active" href="/docs/">Docs</a>
+      <a href="https://github.com/rakazenmun/py2scratch">GitHub</a>
+      <a href="https://scratch.mit.edu/studios/52192287">Scratch Studio</a>
+    </nav>
+
+    <div class="docs">
+      <aside class="sidebar">
+        <a href="/docs/">Getting started</a>
+        <a href="/docs/cli/">CLI options</a>
+        <a href="/docs/input/">Input and contests</a>
+        <a href="/docs/files/">Virtual filesystem</a>
+        <a href="/docs/language/">Language support</a>
+        <a href="/docs/modules/">Modules</a>
+        <a href="/docs/showcase/">Showcase</a>
+        <a class="active" href="/docs/verify/">Verify the build</a>
+      </aside>
+      <article class="content">
+        <h1>verify the build</h1>
+<p>The CLI uses just Python. Verification additionally uses Python 3.12, Node.js, and the Scratch Foundation's project parser and VM. Generated showcase fixtures are built automatically from source.</p>
+<pre><code class="language-sh">npm install
+npm test
+</code></pre>
+<p>The suite compiles each fixture to <code>.sb3</code>, checks its structure and assets, starts it in the Scratch VM, and compares output with CPython. For interactive programs it sends Scratch question and answer events and compares the prompts and output. It also checks heap reuse, stdin rewind, unsupported-syntax diagnostics, and runtime error locations. Set the <code>PYTHON</code> environment variable to use a different executable for verification. Run <code>node verify.cjs tests/contest_types.py</code> to verify the annotated contest and collection features by themselves. The full showcase tests all 64 module examples. The numbered uploadable parts must collectively cover all modules and remain below the 5 MB project JSON limit after execution.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

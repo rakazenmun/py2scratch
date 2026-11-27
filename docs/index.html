@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>py2scratch - getting started</title>
+  <link rel="preload" as="image" href="/background.webp" fetchpriority="high">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.png" type="image/png">
+</head>
+<body>
+  <main class="wide">
+    <nav>
+      <a href="/">Home</a>
+      <a class="active" href="/docs/">Docs</a>
+      <a href="https://github.com/rakazenmun/py2scratch">GitHub</a>
+      <a href="https://scratch.mit.edu/studios/52192287">Scratch Studio</a>
+    </nav>
+
+    <div class="docs">
+      <aside class="sidebar">
+        <a class="active" href="/docs/">Getting started</a>
+        <a href="/docs/cli/">CLI options</a>
+        <a href="/docs/input/">Input and contests</a>
+        <a href="/docs/files/">Virtual filesystem</a>
+        <a href="/docs/language/">Language support</a>
+        <a href="/docs/modules/">Modules</a>
+        <a href="/docs/showcase/">Showcase</a>
+        <a href="/docs/verify/">Verify the build</a>
+      </aside>
+      <article class="content">
+        <h1>getting started</h1>
+<p>Compile Python source into a self-contained Scratch 3 project (<code>.sb3</code>). The generated project runs Python with standard Scratch blocks, variables and lists. It needs no browser extension, Python server or network connection at runtime.</p>
+<h2>Quick start</h2>
+<p>From the repository root:</p>
+<pre><code class="language-sh">python -m pip install .
+py2scratch examples/language_demo.py language_demo.sb3
+</code></pre>
+<p>Or use the compiler directly without installation:</p>
+<pre><code class="language-sh">python py2scratch.py examples/language_demo.py language_demo.sb3
+</code></pre>
+<p>Open the <a href="https://scratch.mit.edu/projects/editor/">Scratch editor</a>, select
+<strong>File → Load from your computer</strong>, choose the generated project, and click the
+green flag. The output appears in the project’s output list.</p>
+<p>The compiler packages its runtime and bundled module implementations into each
+project. The optional <code>--native</code> mode emits direct blocks for the original
+numeric subset.</p>
+<h2>Compile a project</h2>
+<p>From the repository root, use Python 3.10 or newer.</p>
+<pre><code class="language-powershell">python py2scratch.py examples/language_demo.py language_demo.sb3
+</code></pre>
+<p>On Windows, <code>py</code> can be used in place of <code>python</code>. The optional <code>--native</code> flag retains direct block output for the original numeric subset. The default compiler uses the full Scratch block runtime.</p>
+<h2>Install and use as a library</h2>
+<pre><code class="language-sh">python -m pip install .
+py2scratch example.py example.sb3
+</code></pre>
+<pre><code class="language-python">from pyscratch_compiler import compile_file, compile_source
+
+compile_file(&quot;examples/language_demo.py&quot;, &quot;language_demo.sb3&quot;)
+compile_source('print(sum(range(10)))', &quot;sum.sb3&quot;)
+</code></pre>
+<p>Pass a <code>source_path</code> to <code>compile_source</code> when an in-memory source string imports files relative to an entry script. The compiler reads source and bundles modules without executing their top-level code on your computer. The code runs when the green flag starts the resulting Scratch project.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

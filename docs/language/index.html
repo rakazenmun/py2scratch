@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>py2scratch - language support</title>
+  <link rel="preload" as="image" href="/background.webp" fetchpriority="high">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.png" type="image/png">
+</head>
+<body>
+  <main class="wide">
+    <nav>
+      <a href="/">Home</a>
+      <a class="active" href="/docs/">Docs</a>
+      <a href="https://github.com/rakazenmun/py2scratch">GitHub</a>
+      <a href="https://scratch.mit.edu/studios/52192287">Scratch Studio</a>
+    </nav>
+
+    <div class="docs">
+      <aside class="sidebar">
+        <a href="/docs/">Getting started</a>
+        <a href="/docs/cli/">CLI options</a>
+        <a href="/docs/input/">Input and contests</a>
+        <a href="/docs/files/">Virtual filesystem</a>
+        <a class="active" href="/docs/language/">Language support</a>
+        <a href="/docs/modules/">Modules</a>
+        <a href="/docs/showcase/">Showcase</a>
+        <a href="/docs/verify/">Verify the build</a>
+      </aside>
+      <article class="content">
+        <h1>language support</h1>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Implemented</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Control flow</td>
+<td>Conditionals, short-circuit expressions, conditional expressions, chained comparisons, <code>for</code>, <code>while</code>, loop <code>else</code>, <code>break</code>, <code>continue</code>, comprehensions, <code>match</code> with value, sequence, mapping, and class patterns</td>
+</tr>
+<tr>
+<td>Functions</td>
+<td>Recursion, closures, lambdas, decorators, evaluated and postponed annotations, <code>global</code>, <code>nonlocal</code>, defaults, positional-only and keyword-only arguments, <code>*args</code>, <code>**kwargs</code>, and call unpacking</td>
+</tr>
+<tr>
+<td>Classes</td>
+<td>Instance attributes, bound methods, constructors, class and static methods, multiple inheritance with C3 method resolution, dynamic class construction, qualified names, <code>super()</code>, property setters and deleters, descriptors, arithmetic hooks, runtime attribute names, and user-defined iterators</td>
+</tr>
+<tr>
+<td>Numbers and text</td>
+<td>Exact large integers, modular <code>pow</code>, <code>divmod</code>, bit counts, integer bases and formatting, binary64 floats, complex literals and arithmetic, Unicode strings, bytes, codecs, negative indexing, stepped slicing, scalar f-strings</td>
+</tr>
+<tr>
+<td>Input and output</td>
+<td>Scratch keyboard prompts, embedded UTF-8 test input, <code>sys.stdin</code> and <code>sys.stdout</code>, <code>print()</code> through the output list</td>
+</tr>
+<tr>
+<td>Collections</td>
+<td>Lists, tuples, sets, dictionaries, case-sensitive string keys, tuple keys and ordering, named tuples, stable <code>sorted</code> and <code>list.sort</code>, <code>min</code> and <code>max</code> with keys</td>
+</tr>
+<tr>
+<td>Exceptions and cleanup</td>
+<td><code>try</code> / <code>except</code> / <code>else</code> / <code>finally</code>, custom exception subclasses, <code>raise</code>, <code>assert</code>, and context managers</td>
+</tr>
+<tr>
+<td>Generators</td>
+<td><code>yield</code>, <code>yield from</code>, generator expressions, <code>next</code>, <code>send</code>, <code>throw</code>, and <code>close</code></td>
+</tr>
+<tr>
+<td>Imports</td>
+<td>Local <code>.py</code> modules and packages, relative imports, module caching, and the bundled modules above</td>
+</tr>
+<tr>
+<td>Runtime</td>
+<td>Shared interpreter, compact opcode and string tables, reusable stack cells, heap collection, and source file and line on unhandled runtime errors</td>
+</tr>
+</tbody>
+</table></div>
+<p>The runtime stores integers beyond Scratch’s native range as exact decimal strings. Large calculations take more time and memory. Integer division with <code>/</code>, floating-point formatting, and math functions can differ from CPython at rounding boundaries. The direct-block <code>--native</code> mode uses Scratch’s native numbers. Some details such as exception text, set iteration order, and object representations can differ. For explicit generator cleanup, call <code>close()</code>. Context managers receive <code>None</code> in the traceback slot.</p>
+<p>Scratch projects have limited access to host files, networking, subprocesses, native extensions, and other operating system features. Async, arbitrary metaclasses, and full descriptor semantics remain unsupported. Floating-point operations use Scratch doubles. List indexing and dictionary lookup can take work proportional to the container size. The package resolver expects local source files under the entry script's directory. Scratch’s project parser removes the literal backspace control character (<code>\b</code>), which also limits decoding that character from bytes and JSON.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>py2scratch - virtual filesystem</title>
+  <link rel="preload" as="image" href="/background.webp" fetchpriority="high">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.png" type="image/png">
+</head>
+<body>
+  <main class="wide">
+    <nav>
+      <a href="/">Home</a>
+      <a class="active" href="/docs/">Docs</a>
+      <a href="https://github.com/rakazenmun/py2scratch">GitHub</a>
+      <a href="https://scratch.mit.edu/studios/52192287">Scratch Studio</a>
+    </nav>
+
+    <div class="docs">
+      <aside class="sidebar">
+        <a href="/docs/">Getting started</a>
+        <a href="/docs/cli/">CLI options</a>
+        <a href="/docs/input/">Input and contests</a>
+        <a class="active" href="/docs/files/">Virtual filesystem</a>
+        <a href="/docs/language/">Language support</a>
+        <a href="/docs/modules/">Modules</a>
+        <a href="/docs/showcase/">Showcase</a>
+        <a href="/docs/verify/">Verify the build</a>
+      </aside>
+      <article class="content">
+        <h1>virtual filesystem</h1>
+<p>The virtual filesystem is rebuilt when the green flag is clicked. It does not access the host filesystem or network at runtime. To embed a file at compile time:</p>
+<pre><code class="language-sh">python py2scratch.py --file data.txt=/data.txt program.py program.sb3
+</code></pre>
+<p>Concrete POSIX paths and file-backed operations use the project-local virtual filesystem. Streaming compression objects, preset dictionaries and gzip files are available for it.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>

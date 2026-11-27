@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>py2scratch - cli options</title>
+  <link rel="preload" as="image" href="/background.webp" fetchpriority="high">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="icon" href="/favicon.png" type="image/png">
+</head>
+<body>
+  <main class="wide">
+    <nav>
+      <a href="/">Home</a>
+      <a class="active" href="/docs/">Docs</a>
+      <a href="https://github.com/rakazenmun/py2scratch">GitHub</a>
+      <a href="https://scratch.mit.edu/studios/52192287">Scratch Studio</a>
+    </nav>
+
+    <div class="docs">
+      <aside class="sidebar">
+        <a href="/docs/">Getting started</a>
+        <a class="active" href="/docs/cli/">CLI options</a>
+        <a href="/docs/input/">Input and contests</a>
+        <a href="/docs/files/">Virtual filesystem</a>
+        <a href="/docs/language/">Language support</a>
+        <a href="/docs/modules/">Modules</a>
+        <a href="/docs/showcase/">Showcase</a>
+        <a href="/docs/verify/">Verify the build</a>
+      </aside>
+      <article class="content">
+        <h1>cli options</h1>
+<pre><code>py2scratch.py [-h] [--native] [--stdin-file STDIN_FILE] [--file LOCAL[=VIRTUAL]] [--presentation] source output
+</code></pre>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Option</th>
+<th>What it does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source</code></td>
+<td>Python file to compile</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td><code>.sb3</code> file to write</td>
+</tr>
+<tr>
+<td><code>--native</code></td>
+<td>Emit direct blocks for the original numeric subset instead of the full runtime</td>
+</tr>
+<tr>
+<td><code>--stdin-file FILE</code></td>
+<td>Embed a UTF-8 text file as standard input</td>
+</tr>
+<tr>
+<td><code>--file LOCAL[=VIRTUAL]</code></td>
+<td>Embed a local file into the project virtual filesystem. Without <code>=VIRTUAL</code> the file keeps its name. Repeat for more files</td>
+</tr>
+<tr>
+<td><code>--presentation</code></td>
+<td>Expand the output list and clear temporary data on exit</td>
+</tr>
+</tbody>
+</table></div>
+<p>On success the compiler prints the output path. Compile errors, syntax errors and file errors exit with code 1.</p>
+      </article>
+    </div>
+  </main>
+</body>
+</html>
