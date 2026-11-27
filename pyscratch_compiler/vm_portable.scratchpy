@@ -1,0 +1,111 @@
+def _time_sleep(value):
+    _numeric(value)
+    if _result == 0:
+        _arg_failure("sleep duration must be numeric")
+    else:
+        _number_to_double(value)
+        _sleep_duration = _result
+        if _sleep_duration < 0 or _sleep_duration == "NaN":
+            _raise_error("ValueError", "sleep length must be nonnegative")
+        elif _sleep_duration == "Infinity":
+            _raise_error("OverflowError", "sleep length is too large")
+        elif _reason == "":
+            _wait(_sleep_duration)
+            _push(1)
+
+
+def _unicode_property(field, value):
+    if _item("kind", value) != "str" or _item("c", value) != 1:
+        _arg_failure("a single Unicode character is required")
+    else:
+        _unicode_point_at(value, 0)
+        _property_point = _result
+        _property_low = 1
+        _property_high = _length("unicode_property_starts")
+        while _property_low < _property_high:
+            _property_mid = _math("floor", (_property_low + _property_high + 1) / 2)
+            if _item("unicode_property_starts", _property_mid) <= _property_point:
+                _property_low = _property_mid
+            else:
+                _property_high = _property_mid - 1
+        _property_offset = (_item("unicode_property_rows", _property_low) - 1) * 9 + field
+        _property_value = _item("unicode_property_values", _property_offset)
+        if _property_value == "?":
+            _push(1)
+        else:
+            if field == 1 or field == 4 or field == 5 or field == 9:
+                _property_compact = _item("unicode_property_codes", _property_value)
+                _property_codes = ""
+                _property_cursor = 1
+                while _property_cursor <= _text_size(_property_compact):
+                    _decimal_part(_property_compact, _property_cursor, 3)
+                    _property_codes = _join(_property_codes, _join("u0000", _result))
+                    _property_cursor += 3
+                _allocate("str", _item("unicode_property_text", _property_value), _property_codes, _text_size(_property_codes) / 8, 0)
+            elif field == 8:
+                _box_float(_property_value)
+            else:
+                _box_number("int", _property_value)
+            if _reason == "":
+                _push(_result)
+
+
+def _unicode_compose(first, second):
+    _composition_index = _find("unicode_compose_keys", first * 1114112 + second)
+    if _composition_index == 0:
+        _push(1)
+    else:
+        _box_number("int", _item("unicode_compose_values", _composition_index))
+        _push(_result)
+
+
+def _stringprep_mask(value):
+    if _item("kind", value) != "str" or _item("c", value) != 1:
+        _arg_failure("a single Unicode character is required")
+    else:
+        _unicode_point_at(value, 0)
+        _prep_point = _result
+        _prep_low = 1
+        _prep_high = _length("stringprep_starts")
+        while _prep_low < _prep_high:
+            _prep_mid = _math("floor", (_prep_low + _prep_high + 1) / 2)
+            if _item("stringprep_starts", _prep_mid) <= _prep_point:
+                _prep_low = _prep_mid
+            else:
+                _prep_high = _prep_mid - 1
+        _box_number("int", _item("stringprep_masks", _prep_low))
+        _push(_result)
+
+
+def _stringprep_case(mapping, value):
+    if _item("kind", value) != "str" or _item("c", value) != 1:
+        _arg_failure("a single Unicode character is required")
+    else:
+        _prep_index = _find("stringprep_case_keys", _join(mapping, _item("b", value)))
+        if _prep_index == 0:
+            _push(value)
+        else:
+            _prep_text = _item("stringprep_case_text", _prep_index)
+            _prep_codes = _item("stringprep_case_codes", _prep_index)
+            _allocate("str", _prep_text, _prep_codes, _text_size(_prep_codes) / 8, 0)
+            _push(_result)
+
+
+def _expand_text_code(packed):
+    if _letter(1, packed) == "a":
+        _expanded = ""
+        _expanded_cursor = 2
+        while _expanded_cursor <= _text_size(packed):
+            _expanded = _join(_expanded, _join("u0000", _join(_letter(_expanded_cursor, packed), _join(_letter(_expanded_cursor + 1, packed), _letter(_expanded_cursor + 2, packed)))))
+            _expanded_cursor += 3
+        _result = _expanded
+    else:
+        _decimal_part(packed, 2, _text_size(packed) - 1)
+
+
+def _restore_symbol_codes():
+    _symbol_restore_index = 1
+    while _symbol_restore_index <= _length("symbol_code_data"):
+        _expand_text_code(_item("symbol_code_data", _symbol_restore_index))
+        _append("symbol_codes", _result)
+        _symbol_restore_index += 1

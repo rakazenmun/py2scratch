@@ -1,0 +1,157 @@
+def _text_method(operation, owner):
+    _text_predicate = _find("text_predicate_names", operation)
+    if _text_predicate > 0:
+        _unicode_check(owner, _item("text_predicate_masks", _text_predicate), _item("text_predicate_masks", _text_predicate))
+    elif operation == "isidentifier":
+        _unicode_check(owner, 256, 512)
+    elif operation == "islower" or operation == "isupper" or operation == "istitle":
+        _unicode_cased_predicate(owner, operation)
+    else:
+        _unicode_change_case(owner, operation)
+
+
+def _unicode_point_at(value, index):
+    _decimal_part(_item("b", value), index * 8 + 2, 7)
+    _result += 0
+
+
+def _unicode_mask(point):
+    _unicode_lo = 1
+    _unicode_hi = _length("unicode_range_start")
+    while _unicode_lo < _unicode_hi:
+        _unicode_mid = _math("floor", (_unicode_lo + _unicode_hi + 1) / 2)
+        if _item("unicode_range_start", _unicode_mid) <= point:
+            _unicode_lo = _unicode_mid
+        else:
+            _unicode_hi = _unicode_mid - 1
+    _result = _item("unicode_range_mask", _unicode_lo)
+
+
+def _unicode_check(value, first_mask, next_mask):
+    _unicode_valid = 1
+    _unicode_index = 0
+    _unicode_target = first_mask
+    if _item("c", value) == 0 and first_mask != 32 and first_mask != 128:
+        _unicode_valid = 0
+    while _unicode_index < _item("c", value) and _unicode_valid == 1:
+        _unicode_point_at(value, _unicode_index)
+        _unicode_mask(_result)
+        if _math("floor", _result / _unicode_target) % 2 == 0:
+            _unicode_valid = 0
+        _unicode_target = next_mask
+        _unicode_index += 1
+    _boolean(_unicode_valid)
+    _push(_result)
+
+
+def _unicode_cased_predicate(value, operation):
+    _cased_index = 0
+    _cased_seen = 0
+    _cased_previous = 0
+    _cased_valid = 1
+    while _cased_index < _item("c", value) and _cased_valid == 1:
+        _unicode_point_at(value, _cased_index)
+        _unicode_mask(_result)
+        _cased_mask = _result
+        if _math("floor", _cased_mask / 1024) % 2 == 1:
+            _cased_seen = 1
+            _cased_required = 4096
+            if operation == "isupper":
+                _cased_required = 8192
+            elif operation == "istitle" and _cased_previous == 0:
+                _cased_required = 16384
+            if _math("floor", _cased_mask / _cased_required) % 2 == 0:
+                _cased_valid = 0
+            _cased_previous = 1
+        else:
+            _cased_previous = 0
+        _cased_index += 1
+    _boolean(_cased_valid == 1 and _cased_seen == 1)
+    _push(_result)
+
+
+def _unicode_change_case(value, operation):
+    _case_index = 0
+    _case_raw = ""
+    _case_encoded = ""
+    _case_has_cased_before = 0
+    _case_prev_cased = 0
+    while _case_index < _item("c", value):
+        _unicode_point_at(value, _case_index)
+        _case_point = _result
+        _unicode_mask(_case_point)
+        _case_mask = _result
+        _case_effective = operation
+        if operation == "capitalize":
+            _case_effective = "lower"
+            if _case_index == 0:
+                _case_effective = "title"
+        elif operation == "title":
+            if _case_prev_cased == 1:
+                _case_effective = "lower"
+        elif operation == "swapcase":
+            _case_effective = ""
+            if _math("floor", _case_mask / 4096) % 2 == 1:
+                _case_effective = "upper"
+            elif _math("floor", _case_mask / 8192) % 2 == 1:
+                _case_effective = "lower"
+        _codepoint_text(_case_point)
+        _case_original = _result
+        _case_match = _find("unicode_case_keys", _join(_case_effective, _case_original))
+        if _case_effective == "title" and _case_match == 0:
+            _case_match = _find("unicode_case_keys", _join("upper", _case_original))
+        _case_append(value, _case_effective)
+        if _math("floor", _case_mask / 2048) % 2 == 0:
+            _case_has_cased_before = _math("floor", _case_mask / 1024) % 2
+        _case_prev_cased = _math("floor", _case_mask / 1024) % 2
+        _case_index += 1
+    _allocate("str", _case_raw, _case_encoded, _text_size(_case_encoded) / 8, 0)
+    _push(_result)
+
+
+def _case_append(value, operation):
+    _case_final_sigma = 0
+    if _case_point == 931 and operation == "lower" and _case_has_cased_before == 1:
+        _case_final_sigma = 1
+        _case_follow = _case_index + 1
+        _case_finished = 0
+        while _case_follow < _item("c", value) and _case_finished == 0:
+            _unicode_point_at(value, _case_follow)
+            _unicode_mask(_result)
+            if _math("floor", _result / 2048) % 2 == 0:
+                _case_final_sigma = 1 - _math("floor", _result / 1024) % 2
+                _case_finished = 1
+            _case_follow += 1
+    if _case_final_sigma == 1:
+        _case_raw = _join(_case_raw, "ς")
+        _case_encoded = _join(_case_encoded, "u0000962")
+    elif _case_match > 0:
+        _case_raw = _join(_case_raw, _item("unicode_case_text", _case_match))
+        _case_encoded = _join(_case_encoded, _item("unicode_case_codes", _case_match))
+    else:
+        _codepoint_character(_case_point)
+        _case_raw = _join(_case_raw, _result)
+        _case_encoded = _join(_case_encoded, _case_original)
+
+
+def _html_entity(value):
+    _entity_key = "a"
+    _entity_cursor = 0
+    _entity_ascii = 1
+    while _entity_cursor < _item("c", value) and _entity_ascii == 1:
+        _unicode_point_at(value, _entity_cursor)
+        if _result > 127:
+            _entity_ascii = 0
+        else:
+            _decimal_part(_item("b", value), _entity_cursor * 8 + 6, 3)
+            _entity_key = _join(_entity_key, _result)
+        _entity_cursor += 1
+    _entity_index = 0
+    if _entity_ascii == 1:
+        _entity_index = _find("html_entity_names", _entity_key)
+    if _entity_index == 0:
+        _push(1)
+    else:
+        _entity_codes = _item("html_entity_codes", _entity_index)
+        _allocate("str", _item("html_entity_text", _entity_index), _entity_codes, _text_size(_entity_codes) / 8, 0)
+        _push(_result)

@@ -1,0 +1,725 @@
+def _decimal_part(text, start, length):
+    _result = ""
+    _part_position = start
+    while _part_position < start + length:
+        _result = _join(_result, _letter(_part_position, text))
+        _part_position += 1
+
+
+def _decimal_trim(text):
+    _trim_position = 1
+    while _trim_position < _text_size(text) and _letter(_trim_position, text) == "0":
+        _trim_position += 1
+    if _trim_position == 1:
+        _result = text
+    else:
+        _decimal_part(text, _trim_position, _text_size(text) - _trim_position + 1)
+
+
+def _decimal_magnitude(value):
+    if _letter(1, value) == "-":
+        _decimal_part(value, 2, _text_size(value) - 1)
+    else:
+        _result = value
+
+
+def _decimal_negate(value):
+    if _letter(1, value) == "-":
+        _decimal_magnitude(value)
+    elif value == "0":
+        _result = "0"
+    else:
+        _result = _join("-", value)
+
+
+def _decimal_sign(value, negative):
+    if negative == 1 and value != "0":
+        _result = _join("-", value)
+    else:
+        _result = value
+
+
+def _decimal_box(value):
+    _decimal_magnitude(value)
+    if _text_size(_result) > 16 or (_result + 0) > 9007199254740991:
+        _allocate("int", value, 1, 0, 0)
+    else:
+        _allocate("int", value + 0, 0, 0, 0)
+
+
+def _magnitude_compare(left, right):
+    _result = 0
+    if _text_size(left) < _text_size(right):
+        _result = -1
+    elif _text_size(left) > _text_size(right):
+        _result = 1
+    else:
+        _compare_digit = 1
+        while _compare_digit <= _text_size(left) and _result == 0:
+            _compare_left = _letter(_compare_digit, left)
+            _compare_right = _letter(_compare_digit, right)
+            if _compare_left < _compare_right:
+                _result = -1
+            elif _compare_left > _compare_right:
+                _result = 1
+            _compare_digit += 1
+
+
+def _decimal_compare(left, right):
+    _compare_left_negative = 0
+    _compare_right_negative = 0
+    if _letter(1, left) == "-":
+        _compare_left_negative = 1
+    if _letter(1, right) == "-":
+        _compare_right_negative = 1
+    if _compare_left_negative != _compare_right_negative:
+        _result = _compare_right_negative - _compare_left_negative
+    else:
+        _decimal_magnitude(left)
+        _compare_magnitude = _result
+        _decimal_magnitude(right)
+        _magnitude_compare(_compare_magnitude, _result)
+        if _compare_left_negative == 1:
+            _result = 0 - _result
+
+
+def _magnitude_add(left, right):
+    _add_left = _text_size(left)
+    _add_right = _text_size(right)
+    _add_carry = 0
+    _result = ""
+    while _add_left > 0 or _add_right > 0 or _add_carry > 0:
+        _add_digit = _add_carry
+        if _add_left > 0:
+            _add_digit += _letter(_add_left, left)
+        if _add_right > 0:
+            _add_digit += _letter(_add_right, right)
+        _result = _join(_add_digit % 10, _result)
+        _add_carry = _math("floor", _add_digit / 10)
+        _add_left -= 1
+        _add_right -= 1
+
+
+def _magnitude_subtract(left, right):
+    _sub_left = _text_size(left)
+    _sub_right = _text_size(right)
+    _sub_borrow = 0
+    _result = ""
+    while _sub_left > 0:
+        _sub_digit = _letter(_sub_left, left) - _sub_borrow
+        if _sub_right > 0:
+            _sub_digit -= _letter(_sub_right, right)
+        _sub_borrow = 0
+        if _sub_digit < 0:
+            _sub_digit += 10
+            _sub_borrow = 1
+        _result = _join(_sub_digit, _result)
+        _sub_left -= 1
+        _sub_right -= 1
+    _decimal_trim(_result)
+
+
+def _decimal_add(left, right):
+    _sum_left_negative = 0
+    _sum_right_negative = 0
+    if _letter(1, left) == "-":
+        _sum_left_negative = 1
+    if _letter(1, right) == "-":
+        _sum_right_negative = 1
+    _decimal_magnitude(left)
+    _sum_left = _result
+    _decimal_magnitude(right)
+    _sum_right = _result
+    if _sum_left_negative == _sum_right_negative:
+        _magnitude_add(_sum_left, _sum_right)
+        _decimal_sign(_result, _sum_left_negative)
+    else:
+        _magnitude_compare(_sum_left, _sum_right)
+        if _result >= 0:
+            _magnitude_subtract(_sum_left, _sum_right)
+            _decimal_sign(_result, _sum_left_negative)
+        else:
+            _magnitude_subtract(_sum_right, _sum_left)
+            _decimal_sign(_result, _sum_right_negative)
+
+
+def _decimal_subtract(left, right):
+    _decimal_negate(right)
+    _decimal_add(left, _result)
+
+
+def _magnitude_multiply(left, right):
+    if left == "0" or right == "0":
+        _result = "0"
+    elif left == "1":
+        _result = right
+    elif right == "1":
+        _result = left
+    else:
+        _clear("integer_product")
+        _product_left_size = _text_size(left)
+        _product_right_size = _text_size(right)
+        _product_size = _product_left_size + _product_right_size
+        _product_position = 1
+        while _product_position <= _product_size:
+            _append("integer_product", 0)
+            _product_position += 1
+        _product_i = _product_left_size
+        while _product_i > 0:
+            _product_digit = _letter(_product_i, left) + 0
+            if _product_digit != 0:
+                _product_j = _product_right_size
+                while _product_j > 0:
+                    _product_cell = _product_i + _product_j
+                    _replace("integer_product", _product_cell, _item("integer_product", _product_cell) + _product_digit * _letter(_product_j, right))
+                    _product_j -= 1
+            _product_i -= 1
+        _product_position = _product_size
+        _product_carry = 0
+        _result = ""
+        while _product_position > 0:
+            _product_digit = _item("integer_product", _product_position) + _product_carry
+            _result = _join(_product_digit % 10, _result)
+            _product_carry = _math("floor", _product_digit / 10)
+            _product_position -= 1
+        _decimal_trim(_result)
+
+
+def _decimal_multiply(left, right):
+    _multiply_negative = 0
+    if _letter(1, left) == "-":
+        _multiply_negative = 1
+    if _letter(1, right) == "-":
+        _multiply_negative = 1 - _multiply_negative
+    _decimal_magnitude(left)
+    _multiply_magnitude = _result
+    _decimal_magnitude(right)
+    _magnitude_multiply(_multiply_magnitude, _result)
+    _decimal_sign(_result, _multiply_negative)
+
+
+def _magnitude_divide(numerator, denominator):
+    _magnitude_compare(numerator, denominator)
+    if _result < 0:
+        _division_remainder = numerator
+        _result = "0"
+    elif _result == 0:
+        _division_remainder = "0"
+        _result = "1"
+    elif denominator == "1":
+        _division_remainder = "0"
+        _result = numerator
+    else:
+        _clear("integer_multiples")
+        _append("integer_multiples", "0")
+        _division_multiple = "0"
+        _division_digit = 1
+        while _division_digit <= 9:
+            _magnitude_add(_division_multiple, denominator)
+            _division_multiple = _result
+            _append("integer_multiples", _division_multiple)
+            _division_digit += 1
+        _division_quotient = ""
+        _division_remainder = "0"
+        _division_position = 1
+        while _division_position <= _text_size(numerator):
+            _division_next = _letter(_division_position, numerator)
+            if _division_remainder == "0":
+                _division_remainder = _division_next
+            else:
+                _division_remainder = _join(_division_remainder, _division_next)
+            _division_low = 0
+            _division_high = 9
+            while _division_low < _division_high:
+                _division_mid = _math("ceiling", (_division_low + _division_high) / 2)
+                _magnitude_compare(_division_remainder, _item("integer_multiples", _division_mid + 1))
+                if _result >= 0:
+                    _division_low = _division_mid
+                else:
+                    _division_high = _division_mid - 1
+            _division_quotient = _join(_division_quotient, _division_low)
+            if _division_low > 0:
+                _magnitude_subtract(_division_remainder, _item("integer_multiples", _division_low + 1))
+                _division_remainder = _result
+            _division_position += 1
+        _decimal_trim(_division_quotient)
+
+
+def _decimal_divmod(left, right):
+    _div_left_negative = 0
+    _div_right_negative = 0
+    if _letter(1, left) == "-":
+        _div_left_negative = 1
+    if _letter(1, right) == "-":
+        _div_right_negative = 1
+    _decimal_magnitude(left)
+    _div_left = _result
+    _decimal_magnitude(right)
+    _div_right = _result
+    _magnitude_divide(_div_left, _div_right)
+    _div_quotient = _result
+    if _div_left_negative != _div_right_negative:
+        if _division_remainder != "0":
+            _magnitude_add(_div_quotient, "1")
+            _div_quotient = _result
+            _magnitude_subtract(_div_right, _division_remainder)
+            _division_remainder = _result
+        _decimal_negate(_div_quotient)
+        _div_quotient = _result
+    _decimal_sign(_division_remainder, _div_right_negative)
+    _division_remainder = _result
+    _result = _div_quotient
+
+
+def _magnitude_half(value):
+    _half_position = 1
+    _half_quotient = ""
+    _half_bit = 0
+    while _half_position <= _text_size(value):
+        _half_digit = _half_bit * 10 + _letter(_half_position, value)
+        _half_quotient = _join(_half_quotient, _math("floor", _half_digit / 2))
+        _half_bit = _half_digit % 2
+        _half_position += 1
+    _decimal_trim(_half_quotient)
+
+
+def _decimal_half(value):
+    _decimal_magnitude(value)
+    _magnitude_half(_result)
+    if _letter(1, value) == "-":
+        if _half_bit == 1:
+            _magnitude_add(_result, "1")
+        _decimal_negate(_result)
+
+
+def _decimal_power(base, power):
+    _decimal_base = base
+    _decimal_exponent = power
+    _decimal_product = "1"
+    while _decimal_exponent != "0" and _reason == "":
+        _magnitude_half(_decimal_exponent)
+        _decimal_exponent = _result
+        if _half_bit == 1:
+            _decimal_multiply(_decimal_product, _decimal_base)
+            _decimal_product = _result
+        if _decimal_exponent != "0":
+            _decimal_multiply(_decimal_base, _decimal_base)
+            _decimal_base = _result
+    _result = _decimal_product
+
+
+def _bit_digit(operation, left, right):
+    if operation == "&":
+        _result = left * right
+    elif operation == "|":
+        _result = left + right - left * right
+    else:
+        _result = (left + right) % 2
+
+
+def _bits_to_decimal(bits, invert):
+    _bits_position = 1
+    _bits_decimal = "0"
+    while _bits_position <= _text_size(bits):
+        _magnitude_add(_bits_decimal, _bits_decimal)
+        _bits_decimal = _result
+        if _letter(_bits_position, bits) != invert:
+            _magnitude_add(_bits_decimal, "1")
+            _bits_decimal = _result
+        _bits_position += 1
+    _result = _bits_decimal
+
+
+def _decimal_bits(operation, left, right):
+    _bits_left = left
+    _bits_right = right
+    _bits_output = ""
+    while (_bits_left != "0" and _bits_left != "-1") or (_bits_right != "0" and _bits_right != "-1"):
+        _decimal_half(_bits_left)
+        _bits_left = _result
+        _bits_left_digit = _half_bit
+        _decimal_half(_bits_right)
+        _bits_right = _result
+        _bit_digit(operation, _bits_left_digit, _half_bit)
+        _bits_output = _join(_result, _bits_output)
+    _bit_digit(operation, 0 - _bits_left, 0 - _bits_right)
+    _bits_sign = _result
+    _bits_to_decimal(_bits_output, _bits_sign)
+    if _bits_sign == 1:
+        _magnitude_add(_result, "1")
+        _decimal_negate(_result)
+
+
+def _decimal_shift(operation, left, count):
+    if _letter(1, count) == "-":
+        _raise_error("ValueError", "negative shift count")
+    elif left == "0" or count == "0":
+        _result = left
+    elif operation == ">>":
+        _shift_value = left
+        _shift_left = count + 0
+        while _shift_left > 0 and (_shift_value != "0" and _shift_value != "-1"):
+            _decimal_half(_shift_value)
+            _shift_value = _result
+            _shift_left -= 1
+        _result = _shift_value
+    else:
+        _decimal_compare(count, "100000")
+        if _result > 0:
+            _raise_error("OverflowError", "shift count exceeds the Scratch runtime limit")
+        else:
+            _decimal_power("2", count)
+            _decimal_multiply(left, _result)
+
+
+def _integral_double_text(value):
+    if _math("abs", value) <= 9007199254740991:
+        _result = _join("", value)
+    else:
+        _integral_float = _math("abs", value)
+        _integral_bits = ""
+        while _integral_float > 0:
+            _integral_bits = _join(_integral_float % 2, _integral_bits)
+            _integral_float = _math("floor", _integral_float / 2)
+        _bits_to_decimal(_integral_bits, 0)
+        if value < 0:
+            _decimal_negate(_result)
+
+
+def _numeric_order(left, right):
+    _numeric_left_kind = _item("kind", left)
+    _numeric_right_kind = _item("kind", right)
+    _numeric_left = _item("a", left)
+    _numeric_right = _item("a", right)
+    if (_numeric_left_kind == "float" and _numeric_left == "NaN") or (_numeric_right_kind == "float" and _numeric_right == "NaN"):
+        _result = 2
+    elif _numeric_left_kind == "float" and (_numeric_left == "Infinity" or _numeric_left == "-Infinity"):
+        if _numeric_right_kind == "float":
+            _numeric_order_small(_numeric_left, _numeric_right)
+        elif _numeric_left > 0:
+            _result = 1
+        else:
+            _result = 0 - 1
+    elif _numeric_right_kind == "float" and (_numeric_right == "Infinity" or _numeric_right == "-Infinity"):
+        if _numeric_right > 0:
+            _result = 0 - 1
+        else:
+            _result = 1
+    elif (_numeric_left_kind == "int" and _item("b", left) == 1) or (_numeric_right_kind == "int" and _item("b", right) == 1):
+        _numeric_wide_left = _join("", _item("a", left))
+        _numeric_wide_right = _join("", _item("a", right))
+        if _item("kind", left) == "float" and _math("floor", _item("a", left)) != _item("a", left):
+            _numeric_order_small(_item("a", left), _item("a", right))
+        elif _item("kind", right) == "float" and _math("floor", _item("a", right)) != _item("a", right):
+            _numeric_order_small(_item("a", left), _item("a", right))
+        else:
+            if _item("kind", left) == "float":
+                _integral_double_text(_item("a", left))
+                _numeric_wide_left = _result
+            if _item("kind", right) == "float":
+                _integral_double_text(_item("a", right))
+                _numeric_wide_right = _result
+            _decimal_compare(_numeric_wide_left, _numeric_wide_right)
+    else:
+        _numeric_order_small(_item("a", left), _item("a", right))
+
+
+def _numeric_order_small(left, right):
+    _result = 0
+    if left < right:
+        _result = -1
+    elif left > right:
+        _result = 1
+
+
+def _integer_arithmetic(operation, left, right):
+    _int_left_text = _join("", _item("a", left))
+    _int_right_text = _join("", _item("a", right))
+    _int_fast = 0
+    if _item("b", left) != 1 and _item("b", right) != 1:
+        _small_integer_arithmetic(operation, _item("a", left) + 0, _item("a", right) + 0)
+    if _int_fast == 0 and _reason == "":
+        _decimal_arithmetic(operation, _int_left_text, _int_right_text)
+
+
+def _small_integer_arithmetic(operation, left, right):
+    if operation == "+":
+        _small_int_value = left + right
+        _int_fast = 1
+    elif operation == "-":
+        _small_int_value = left - right
+        _int_fast = 1
+    elif operation == "*":
+        _small_int_value = left * right
+        _int_fast = 1
+    elif (operation == "//" or operation == "%") and right != 0:
+        _small_remainder = left % right
+        if operation == "%":
+            _small_int_value = _small_remainder
+            _int_fast = 1
+        elif _math("abs", left - _small_remainder) <= 9007199254740991:
+            _small_int_value = (left - _small_remainder) / right
+            _int_fast = 1
+    elif operation == "/" and right != 0:
+        _box_number("float", left / right)
+        _int_fast = 2
+    elif operation == ">>" and right >= 0:
+        _small_int_value = left
+        _small_shift = right
+        while _small_shift > 0 and (_small_int_value != 0 and _small_int_value != -1):
+            _small_int_value = _math("floor", _small_int_value / 2)
+            _small_shift -= 1
+        _int_fast = 1
+    if _int_fast == 1:
+        if _math("abs", _small_int_value) > 9007199254740991:
+            _int_fast = 0
+        else:
+            _allocate("int", _small_int_value, 0, 0, 0)
+
+
+def _decimal_arithmetic(operation, left, right):
+    _decimal_is_integer = 1
+    if operation == "+":
+        _decimal_add(left, right)
+    elif operation == "-":
+        _decimal_subtract(left, right)
+    elif operation == "*":
+        _decimal_multiply(left, right)
+    elif operation == "//" or operation == "%" or operation == "/":
+        if right == "0":
+            _raise_error("ZeroDivisionError", "division or modulo by zero")
+        elif operation == "/":
+            _decimal_is_integer = 0
+            _decimal_true_divide(left, right)
+        else:
+            _decimal_divmod(left, right)
+            if operation == "%":
+                _result = _division_remainder
+    elif operation == "**":
+        if _letter(1, right) == "-":
+            _decimal_is_integer = 0
+            _power("float", left + 0, right + 0)
+        else:
+            _decimal_power(left, right)
+    elif operation == "<<" or operation == ">>":
+        _decimal_shift(operation, left, right)
+    else:
+        _decimal_bits(operation, left, right)
+    if _reason == "" and _decimal_is_integer == 1:
+        _decimal_box(_result)
+
+
+def _leads(value):
+    _decimal_magnitude(value)
+    _lead_text = _result
+    _lead_exponent = _text_size(_lead_text) - 1
+    _lead_count = _text_size(_lead_text) - 1
+    if _lead_count > 16:
+        _lead_count = 16
+    _decimal_part(_lead_text, 2, _lead_count)
+    _result = _join(_letter(1, _lead_text), _join(".", _result)) + 0
+    if _letter(1, value) == "-":
+        _result = 0 - _result
+
+
+def _decimal_true_divide(left, right):
+    _divide_left = left + 0
+    _divide_right = right + 0
+    if _divide_left - _divide_left == 0 and _divide_right - _divide_right == 0:
+        _box_number("float", _divide_left / _divide_right)
+    else:
+        _leads(left)
+        _divide_lead = _result
+        _divide_exponent = _lead_exponent
+        _leads(right)
+        _divide_exponent -= _lead_exponent
+        _divide_coefficient = _divide_lead / _result
+        _box_number("float", _join(_divide_coefficient, _join("e", _divide_exponent)) + 0)
+
+
+def _make_range(start, stop, step):
+    if step == "0":
+        _raise_error("ValueError", "range step cannot be zero")
+    else:
+        _range_small_dist = (stop + 0) - (start + 0)
+        _range_small_step = step + 0
+        if (_math("abs", start) <= 9007199254740991 and _math("abs", stop) <= 9007199254740991) and (_math("abs", _range_small_dist) <= 9007199254740991 and _math("abs", _range_small_step) <= 9007199254740991):
+            _range_length = "0"
+            if (_range_small_dist > 0 and _range_small_step > 0) or (_range_small_dist < 0 and _range_small_step < 0):
+                _range_small_divisor = _math("abs", _range_small_step)
+                _range_zero_based = _math("abs", _range_small_dist) - 1
+                _range_length = _join("", (_range_zero_based - (_range_zero_based % _range_small_divisor)) / _range_small_divisor + 1)
+        else:
+            _decimal_subtract(stop, start)
+            _range_difference = _result
+            _range_length = "0"
+            if _range_difference != "0":
+                if (_letter(1, _range_difference) == "-" and _letter(1, step) == "-") or (_letter(1, _range_difference) != "-" and _letter(1, step) != "-"):
+                    _decimal_magnitude(_range_difference)
+                    _range_distance = _result
+                    _decimal_magnitude(step)
+                    _magnitude_divide(_range_distance, _result)
+                    if _division_remainder != "0":
+                        _magnitude_add(_result, "1")
+                    _range_length = _result
+        _allocate("range", start, stop, step, _range_length)
+
+
+def _range_coordinate(owner, index):
+    _range_coordinate_start = _item("a", owner)
+    _range_coordinate_step = _item("c", owner)
+    _range_delta = (_range_coordinate_step + 0) * (index + 0)
+    _range_coordinate_small = (_range_coordinate_start + 0) + _range_delta
+    if (_math("abs", _range_coordinate_start) <= 9007199254740991 and _math("abs", _range_coordinate_step) <= 9007199254740991) and (_math("abs", index) <= 9007199254740991 and _math("abs", _range_delta) <= 9007199254740991) and _math("abs", _range_coordinate_small) <= 9007199254740991:
+        _result = _join("", _range_coordinate_small)
+    else:
+        _decimal_multiply(_range_coordinate_step, index)
+        _decimal_add(_range_coordinate_start, _result)
+
+
+def _range_get(owner, key):
+    _integer(key)
+    if _result == 0:
+        _raise_error("TypeError", "range indices must be integers")
+    else:
+        _range_get_index = _join("", _item("a", key))
+        if _letter(1, _range_get_index) == "-":
+            _decimal_add(_item("d", owner), _range_get_index)
+            _range_get_index = _result
+        _decimal_compare(_range_get_index, _item("d", owner))
+        if _result >= 0 or _letter(1, _range_get_index) == "-":
+            _raise_error("IndexError", "range index out of range")
+        else:
+            _range_coordinate(owner, _range_get_index)
+            _decimal_box(_result)
+
+
+def _range_slice_number(value, fallback):
+    if value == 1:
+        _result = fallback
+    else:
+        _integer(value)
+        if _result == 0:
+            _raise_error("TypeError", "slice bounds must be integers or None")
+        else:
+            _result = _join("", _item("a", value))
+
+
+def _range_slice_clip(value, size, minimum, maximum):
+    _range_clipped = value
+    if _letter(1, value) == "-":
+        _decimal_add(size, value)
+        _range_clipped = _result
+    _decimal_compare(_range_clipped, minimum)
+    if _result < 0:
+        _result = minimum
+    else:
+        _decimal_compare(_range_clipped, maximum)
+        if _result > 0:
+            _result = maximum
+        else:
+            _result = _range_clipped
+
+
+def _range_slice(owner, slice_object):
+    _range_slice_number(_item("c", slice_object), "1")
+    _range_slice_stride = _result
+    if _reason == "" and _range_slice_stride == "0":
+        _raise_error("ValueError", "slice step cannot be zero")
+    if _reason == "":
+        _range_slice_size = _item("d", owner)
+        if _letter(1, _range_slice_stride) == "-":
+            _range_slice_min = "-1"
+            _decimal_subtract(_range_slice_size, "1")
+            _range_slice_max = _result
+            _range_slice_start = _range_slice_max
+            _range_slice_stop = _range_slice_min
+        else:
+            _range_slice_min = "0"
+            _range_slice_max = _range_slice_size
+            _range_slice_start = _range_slice_min
+            _range_slice_stop = _range_slice_max
+        if _item("a", slice_object) != 1:
+            _range_slice_number(_item("a", slice_object), "0")
+            if _reason == "":
+                _range_slice_clip(_result, _range_slice_size, _range_slice_min, _range_slice_max)
+                _range_slice_start = _result
+        if _reason == "" and _item("b", slice_object) != 1:
+            _range_slice_number(_item("b", slice_object), "0")
+            if _reason == "":
+                _range_slice_clip(_result, _range_slice_size, _range_slice_min, _range_slice_max)
+                _range_slice_stop = _result
+        if _reason == "":
+            _range_coordinate(owner, _range_slice_start)
+            _range_slice_start = _result
+            _range_coordinate(owner, _range_slice_stop)
+            _range_slice_stop = _result
+            _decimal_multiply(_range_slice_stride, _item("c", owner))
+            _make_range(_range_slice_start, _range_slice_stop, _result)
+
+
+def _range_contains(owner, value):
+    _numeric(value)
+    if _result == 1:
+        _range_test_value = _join("", _item("a", value))
+        _range_test_ok = 1
+        if _item("kind", value) == "float":
+            if _math("floor", _item("a", value)) != _item("a", value):
+                _range_test_ok = 0
+            else:
+                _integral_double_text(_item("a", value))
+                _range_test_value = _result
+        if _range_test_ok == 1:
+            _decimal_subtract(_range_test_value, _item("a", owner))
+            _decimal_divmod(_result, _item("c", owner))
+            _range_test_index = _result
+            if _division_remainder != "0" or _letter(1, _range_test_index) == "-":
+                _result = 0
+            else:
+                _decimal_compare(_range_test_index, _item("d", owner))
+                if _result < 0:
+                    _result = 1
+                else:
+                    _result = 0
+        else:
+            _result = 0
+
+
+def _equal_ranges(left, right):
+    _decimal_compare(_item("d", left), _item("d", right))
+    _range_equal = 0
+    if _result == 0:
+        if _item("d", left) == "0":
+            _range_equal = 1
+        else:
+            _decimal_compare(_item("a", left), _item("a", right))
+            if _result == 0:
+                if _item("d", left) == "1":
+                    _range_equal = 1
+                else:
+                    _decimal_compare(_item("c", left), _item("c", right))
+                    if _result == 0:
+                        _range_equal = 1
+    _result = _range_equal
+
+
+def _integer_bits(value, operation):
+    _bit_count = 0
+    if _item("b", value) == 1:
+        _decimal_magnitude(_item("a", value))
+        while _result != "0":
+            _magnitude_half(_result)
+            if operation == "bit_count":
+                _bit_count += _half_bit
+            else:
+                _bit_count += 1
+    else:
+        _bit_number = _math("abs", _item("a", value))
+        while _bit_number > 0:
+            if operation == "bit_count":
+                _bit_count += _bit_number % 2
+            else:
+                _bit_count += 1
+            _bit_number = _math("floor", _bit_number / 2)
+    _box_number("int", _bit_count)
+    _push(_result)

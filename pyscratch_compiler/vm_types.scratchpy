@@ -1,0 +1,248 @@
+def _is_type(value):
+    _result = 0
+    if _item("kind", value) == "class" or _item("kind", value) == "exception_type":
+        _result = 1
+    elif _item("kind", value) == "native" and _find("native_type_names", _item("a", value)) > 0:
+        _result = 1
+
+
+def _is_subclass(child, parent):
+    _is_type(child)
+    if _result == 0:
+        _arg_failure("issubclass requires a class")
+    elif _item("kind", parent) == "tuple":
+        _subclass_members(child, _item("head", parent))
+    else:
+        _is_type(parent)
+        if _result == 0:
+            _arg_failure("issubclass requires a class or tuple of classes")
+        elif child == parent or parent == _object:
+            _result = 1
+        elif _item("kind", child) == "native":
+            _result = 0
+            if _item("a", child) == "bool" and _item("kind", parent) == "native" and _item("a", parent) == "int":
+                _result = 1
+        else:
+            _subclass(child, parent)
+
+
+def _subclass_members(child, entry):
+    _result = 0
+    if entry > 0:
+        _is_subclass(child, _item("entry_value", entry))
+        if _result == 0 and _reason == "":
+            _subclass_members(child, _item("entry_next", entry))
+
+
+def _type_create(name, bases, namespace):
+    if _item("kind", name) != "str" or _item("kind", bases) != "tuple" or _item("kind", namespace) != "dict":
+        _arg_failure("type requires a string, tuple and dict")
+    else:
+        _intern_attribute(name)
+        _type_name = _result
+        _allocate("tuple", 0, 0, 0, 0)
+        _type_bases = _result
+        _copy_entries(_type_bases, bases)
+        if _item("size", _type_bases) == 0:
+            _append_entry(_type_bases, 0, _object)
+        _allocate("class", _item("entry_value", _item("head", _type_bases)), _type_name, _type_bases, _item("frame_global", _frame))
+        _dynamic_class = _result
+        _build_mro(_dynamic_class, _type_bases)
+        _dynamic_entry = _item("head", namespace)
+        while _dynamic_entry > 0 and _reason == "":
+            _intern_attribute(_item("entry_key", _dynamic_entry))
+            if _reason == "":
+                _raw_put(_dynamic_class, _result, _item("entry_value", _dynamic_entry))
+            _dynamic_entry = _item("entry_next", _dynamic_entry)
+        if _reason == "":
+            _class_finalize_call(_dynamic_class)
+
+
+def _type_union_operand(value):
+    if value == 1:
+        _result = 1
+    else:
+        _is_type(value)
+
+
+def _type_binary_call(symbol, left, right):
+    _raw_get(_builtins, symbol)
+    _clear("call_arguments")
+    _append("call_arguments", right)
+    _append("call_arguments", left)
+    _invoke(_result, 2, 0, 0, "normal", 0, 0)
+
+
+def _mark_namedtuple(cls):
+    _raw_put(cls, _sym_namedtuple_class, 3)
+    _raw_get(_builtins, _find("symbol_names", "tuple"))
+    _namedtuple_base = _result
+    _allocate("tuple", 0, 0, 0, 0)
+    _namedtuple_bases = _result
+    _append_entry(_namedtuple_bases, 0, _namedtuple_base)
+    _replace("c", cls, _namedtuple_bases)
+    _allocate("list", 0, 0, 0, 0)
+    _tuple_mro = _result
+    _append_entry(_tuple_mro, 0, cls)
+    _append_entry(_tuple_mro, 0, _namedtuple_base)
+    _append_entry(_tuple_mro, 0, _object)
+    _replace("class_mro", cls, _tuple_mro)
+    _push(cls)
+
+
+def _make_namedtuple_instance(cls, positional, keywords):
+    _class_member(cls, _sym_namedtuple_fields)
+    _tuple_fields = _result
+    _class_member(cls, _sym_namedtuple_defaults)
+    _tuple_defaults = _result
+    if positional > _item("size", _tuple_fields):
+        _arg_failure("too many arguments for named tuple")
+    else:
+        _allocate("tuple", cls, 0, 0, 0)
+        _new_tuple = _result
+        _tuple_field_entry = _item("head", _tuple_fields)
+        _tuple_field_index = 1
+        _tuple_keywords_used = 0
+        while _tuple_field_entry > 0 and _reason == "":
+            _namedtuple_argument(_item("entry_value", _tuple_field_entry), positional, keywords)
+            if _reason == "":
+                _append_entry(_new_tuple, 0, _result)
+            _tuple_field_index += 1
+            _tuple_field_entry = _item("entry_next", _tuple_field_entry)
+        if _tuple_keywords_used != keywords and _reason == "":
+            _arg_failure("unexpected named tuple keyword")
+        if _reason == "":
+            _push(_new_tuple)
+
+
+def _namedtuple_argument(field, positional, keywords):
+    _tuple_keyword = 1
+    _tuple_keyword_match = 0
+    while _tuple_keyword <= keywords:
+        if _item("b", _item("call_keyword_handles", _tuple_keyword)) == _item("b", field):
+            _tuple_keyword_match = _tuple_keyword
+            _tuple_keywords_used += 1
+        _tuple_keyword += 1
+    if _tuple_field_index <= positional:
+        if _tuple_keyword_match > 0:
+            _arg_failure("multiple values for named tuple field")
+        else:
+            _argument(_tuple_field_index)
+    elif _tuple_keyword_match > 0:
+        _argument(positional + _tuple_keyword_match)
+    else:
+        _map_find(_tuple_defaults, field)
+        if _result == 0:
+            _arg_failure("missing named tuple field")
+        else:
+            _result = _item("entry_value", _result)
+
+
+def _namedtuple_attribute(owner, name):
+    _class_member(_item("a", owner), _sym_namedtuple_fields)
+    _tuple_attr_entry = _item("head", _result)
+    _tuple_value_entry = _item("head", owner)
+    _tuple_attr_hit = 0
+    while _tuple_attr_entry > 0 and _tuple_attr_hit == 0:
+        if _item("b", _item("entry_value", _tuple_attr_entry)) == _item("symbol_codes", name):
+            _tuple_attr_hit = _item("entry_value", _tuple_value_entry)
+        _tuple_attr_entry = _item("entry_next", _tuple_attr_entry)
+        _tuple_value_entry = _item("entry_next", _tuple_value_entry)
+    if _tuple_attr_hit > 0:
+        _result = _tuple_attr_hit
+    else:
+        _class_member(_item("a", owner), name)
+        if _result > 0:
+            _bind_member(_result, owner, _member_owner)
+        else:
+            _lookup_native_attribute(owner, name, "tuple")
+
+
+def _function_details(value):
+    _details_function = value
+    _details_skip = 0
+    if _item("kind", value) == "method":
+        _details_function = _item("a", value)
+        _details_skip = 1
+    if _item("kind", _details_function) != "function":
+        _arg_failure("signature requires a Python function or bound method")
+    else:
+        _details_region = _item("a", _details_function)
+        _details_count = _item("function_counts", _details_region)
+        _details_pos = _item("function_positional", _details_region)
+        _details_offset = _item("function_offsets", _details_region)
+        _allocate("list", 0, 0, 0, 0)
+        _details_rows = _result
+        _details_index = 1 + _details_skip
+        while _details_index <= _details_pos:
+            _details_kind = 1
+            if _details_index <= _item("function_posonly", _details_region):
+                _details_kind = 0
+            _details_parameter(_details_offset + _details_index - 1, _details_kind)
+            _details_index += 1
+        _details_var = _item("function_varargs", _details_region)
+        if _details_var > 0:
+            _details_row(_details_var, 2, 0)
+        while _details_index <= _details_count:
+            _details_parameter(_details_offset + _details_index - 1, 3)
+            _details_index += 1
+        _details_var = _item("function_varkw", _details_region)
+        if _details_var > 0:
+            _details_row(_details_var, 4, 0)
+        _allocate("tuple", 0, 0, 0, 0)
+        _details_result = _result
+        _append_entry(_details_result, 0, _details_rows)
+        _raw_get(_details_function, _sym_annotations)
+        if _result == 0:
+            _allocate("dict", 0, 0, 0, 0)
+        _append_entry(_details_result, 0, _result)
+        _push(_details_result)
+
+
+def _details_parameter(index, kind):
+    _details_row(_item("param_names", index), kind, _item("param_defaults", index))
+
+
+def _details_row(symbol, kind, default):
+    _allocate("tuple", 0, 0, 0, 0)
+    _details_parameter_row = _result
+    _symbol_handle(symbol)
+    _append_entry(_details_parameter_row, 0, _result)
+    _box_number("int", kind)
+    _append_entry(_details_parameter_row, 0, _result)
+    if default > 0:
+        _entry_at(_item("d", _details_function), default - 1)
+        _result = _item("entry_value", _result)
+    else:
+        _result = 1
+    _append_entry(_details_parameter_row, 0, _result)
+    _boolean(default > 0)
+    _append_entry(_details_parameter_row, 0, _result)
+    _append_entry(_details_rows, 0, _details_parameter_row)
+
+
+def _region_module_name(region):
+    _region_module_id = _item("region_module", region)
+    if _region_module_id > 0:
+        _result = _item("constant_handles", _item("module_name_constants", _region_module_id))
+    else:
+        _result = _item("constant_handles", _qual_builtins)
+
+
+def _region_qualname(region):
+    _qual_region = region
+    _qual_text = ""
+    _qual_codes = ""
+    while _qual_region > 0:
+        _qual_symbol = _item("function_name_symbols", _qual_region)
+        if _qual_symbol > 0:
+            if _qual_text != "":
+                _qual_separator = _item("constant_handles", _qual_dot)
+                if _item("region_is_function", _qual_region) == 1:
+                    _qual_separator = _item("constant_handles", _qual_locals)
+                _qual_text = _join(_item("a", _qual_separator), _qual_text)
+                _qual_codes = _join(_item("b", _qual_separator), _qual_codes)
+            _qual_text = _join(_item("symbol_names", _qual_symbol), _qual_text)
+            _qual_codes = _join(_item("symbol_codes", _qual_symbol), _qual_codes)
+        _qual_region = _item("region_parent", _qual_region)
+    _allocate("str", _qual_text, _qual_codes, _text_size(_qual_codes) / 8, 0)

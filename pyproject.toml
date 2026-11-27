@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pyscratch-compiler"
+version = "0.7.1"
+description = "Compile a Python subset to standard Scratch 3 projects"
+readme = "README.md"
+license = {text = "MIT; adapted CPython portions under the terms in PSF-LICENSE.txt"}
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+py2scratch = "pyscratch_compiler.compiler:main"
+
+[tool.setuptools]
+packages = ["pyscratch_compiler"]
+license-files = ["LICENSE", "PSF-LICENSE.txt", "THIRD_PARTY_NOTICES.md"]
+
+[tool.setuptools.package-data]
+pyscratch_compiler = ["*.scratchpy", "stdlib/*.py"]

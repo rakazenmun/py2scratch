@@ -1,0 +1,544 @@
+def _run_batch():
+    _budget = 64
+    while _frame > 0 and _budget > 0:
+        if _reason != "":
+            _unwind()
+        else:
+            _step()
+        if _frame > 0 and _gc_work >= _gc_threshold:
+            _collect_heap()
+        _budget = _budget - 1
+
+
+def _step():
+    _address = _item("frame_pc", _frame)
+    _line = _address
+    _packed_operation = _item("code_op", _address)
+    _operand_a = _item("code_a", _address)
+    if _packed_operation < _opcode_span:
+        _operation = _packed_operation
+        _operand_b = 0
+        _operand_c = 0
+    else:
+        _operation = _packed_operation % _opcode_span
+        _operand_pair = _math("floor", _packed_operation / _opcode_span) + 1
+        _operand_b = _item("code_b", _operand_pair)
+        _operand_c = _item("code_c", _operand_pair)
+    _replace("frame_pc", _frame, _address + 1)
+    _dispatch()
+
+
+def _op_const():
+    _push(_item("constant_handles", _operand_a))
+
+
+def _op_load():
+    _load(_operand_a, _operand_b)
+    if _reason == "":
+        _push(_result)
+
+
+def _op_load_class():
+    if _item("frame_class", _frame) > 0:
+        _push(_item("frame_class", _frame))
+    else:
+        _load(_operand_a, -1)
+        if _reason == "":
+            _push(_result)
+
+
+def _op_store():
+    _stack_pop()
+    _store(_operand_a, _operand_b, _result)
+
+
+def _op_delete():
+    _delete_name(_operand_a, _operand_b)
+
+
+def _op_drop():
+    _stack_pop()
+
+
+def _op_dup():
+    _peek()
+    _push(_result)
+
+
+def _op_swap():
+    _stack_pop()
+    _swap_right = _result
+    _stack_pop()
+    _swap_left = _result
+    _push(_swap_right)
+    _push(_swap_left)
+
+
+def _op_rotate():
+    _stack_pop()
+    _rotate_top = _result
+    _stack_pop()
+    _rotate_middle = _result
+    _stack_pop()
+    _rotate_bottom = _result
+    _push(_rotate_middle)
+    _push(_rotate_top)
+    _push(_rotate_bottom)
+
+
+def _op_binary():
+    _stack_pop()
+    _arithmetic_right = _result
+    _stack_pop()
+    _binary_dispatch(_operand_a, _result, _arithmetic_right)
+
+
+def _op_inplace():
+    _stack_pop()
+    _inplace_right = _result
+    _stack_pop()
+    _inplace_left = _result
+    _inplace_dispatch(_operand_a, _inplace_left, _inplace_right)
+
+
+def _op_unary():
+    _stack_pop()
+    if _operand_a == "not":
+        _truth_dispatch(_result, "not", 0)
+    else:
+        _arithmetic_unary(_operand_a, _result)
+
+
+def _op_compare():
+    _stack_pop()
+    _comparison_right = _result
+    _stack_pop()
+    _compare_dispatch(_operand_a, _result, _comparison_right)
+
+
+def _op_format():
+    _stack_pop()
+    _specification = _result
+    _stack_pop()
+    _format_operand = _result
+    _box_number("int", _operand_a)
+    _clear("call_arguments")
+    _clear("call_keyword_handles")
+    _append("call_arguments", _result)
+    _append("call_arguments", _specification)
+    _append("call_arguments", _format_operand)
+    _raw_get(_builtins, _sym_format_python)
+    _invoke(_result, 3, 0, 0, "normal", 0, 0)
+
+
+def _op_jump():
+    _replace("frame_pc", _frame, _operand_a)
+
+
+def _op_jump_false():
+    _stack_pop()
+    _truth_dispatch(_result, "jump_false", _operand_a)
+
+
+def _op_jump_true():
+    _stack_pop()
+    _truth_dispatch(_result, "jump_true", _operand_a)
+
+
+def _op_build_sequence():
+    _clear("build_arguments")
+    _build_left = _operand_a
+    while _build_left > 0:
+        _stack_pop()
+        _append("build_arguments", _result)
+        _build_left = _build_left - 1
+    _allocate(_operand_b, 0, 0, 0, 0)
+    _build_object = _result
+    _build_left = _operand_a
+    while _build_left > 0 and _reason == "":
+        if _operand_b == "set":
+            _map_put(_build_object, _item("build_arguments", _build_left), 1)
+        else:
+            _append_entry(_build_object, 0, _item("build_arguments", _build_left))
+        _build_left = _build_left - 1
+    if _reason == "":
+        _push(_build_object)
+
+
+def _op_unpack():
+    _stack_pop()
+    _unpack_object = _result
+    if _item("kind", _unpack_object) != "tuple" and _item("kind", _unpack_object) != "list":
+        _raise_error("TypeError", "unpacking requires a list or tuple in this build")
+    elif _item("size", _unpack_object) != _operand_a:
+        _raise_error("ValueError", "unpack length mismatch")
+    else:
+        _unpack_index = _operand_a - 1
+        while _unpack_index >= 0:
+            _sequence_at(_unpack_object, _unpack_index)
+            _push(_result)
+            _unpack_index = _unpack_index - 1
+
+
+def _op_slice():
+    _stack_pop()
+    _slice_argument_step = _result
+    _stack_pop()
+    _slice_argument_stop = _result
+    _stack_pop()
+    _allocate("slice", _result, _slice_argument_stop, _slice_argument_step, 0)
+    _push(_result)
+
+
+def _op_get_item():
+    _stack_pop()
+    _item_key = _result
+    _stack_pop()
+    _item_owner = _result
+    _lookup_special(_item_owner, _sym_getitem)
+    if _result > 0:
+        _call_one_arg(_result, _item_key, "normal")
+    elif _item("kind", _item_owner) == "class":
+        _lookup_attribute(_item_owner, _sym_class_getitem)
+        if _result > 0:
+            _call_one_arg(_result, _item_key, "normal")
+        else:
+            _raise_error("TypeError", "type is not subscriptable")
+    elif _item("kind", _item_owner) == "native" and (_item("a", _item_owner) == "list" or _item("a", _item_owner) == "tuple" or _item("a", _item_owner) == "set" or _item("a", _item_owner) == "dict" or _item("a", _item_owner) == "type"):
+        _type_binary_call(_sym_generic_alias, _item_owner, _item_key)
+    else:
+        _get_item(_item_owner, _item_key)
+        if _reason == "":
+            _push(_result)
+
+
+def _op_set_item():
+    _stack_pop()
+    _item_value = _result
+    _stack_pop()
+    _item_key = _result
+    _stack_pop()
+    _item_owner = _result
+    _lookup_special(_item_owner, _sym_setitem)
+    if _result > 0:
+        _clear("call_arguments")
+        _append("call_arguments", _item_value)
+        _append("call_arguments", _item_key)
+        _invoke(_result, 2, 0, 0, "discard", 0, 0)
+    elif _item("kind", _item_owner) == "list" and _item("kind", _item_key) == "slice":
+        _raw_get(_builtins, _sym_list_slice_set)
+        _clear("call_arguments")
+        _clear("call_keyword_handles")
+        _append("call_arguments", _item_value)
+        _append("call_arguments", _item_key)
+        _append("call_arguments", _item_owner)
+        _invoke(_result, 3, 0, 0, "discard", 0, 0)
+    else:
+        _set_item(_item_owner, _item_key, _item_value)
+
+
+def _op_del_item():
+    _stack_pop()
+    _item_key = _result
+    _stack_pop()
+    _item_owner = _result
+    _lookup_special(_item_owner, _sym_delitem)
+    if _result > 0:
+        _call_one_arg(_result, _item_key, "discard")
+    elif _item("kind", _item_owner) == "list" and _item("kind", _item_key) == "slice":
+        _raw_get(_builtins, _sym_list_slice_delete)
+        _clear("call_arguments")
+        _clear("call_keyword_handles")
+        _append("call_arguments", _item_key)
+        _append("call_arguments", _item_owner)
+        _invoke(_result, 2, 0, 0, "discard", 0, 0)
+    else:
+        _del_item(_item_owner, _item_key)
+
+
+def _op_get_attr():
+    _stack_pop()
+    _get_attribute(_result, _operand_a)
+    if _reason == "":
+        _push_attribute(_result)
+
+
+def _op_get_special():
+    _stack_pop()
+    _get_special(_result, _operand_a)
+    if _reason == "":
+        _push(_result)
+
+
+def _op_set_attr():
+    _stack_pop()
+    _attr_value = _result
+    _stack_pop()
+    _set_attribute(_result, _operand_a, _attr_value, 0)
+
+
+def _op_del_attr():
+    _stack_pop()
+    _del_attribute(_result, _operand_a, 0)
+
+
+def _op_test_sequence():
+    _stack_pop()
+    _pattern_subject = _result
+    _pattern_kind = _item("kind", _pattern_subject)
+    _pattern_fit = 0
+    if _pattern_kind == "list" or _pattern_kind == "tuple" or _pattern_kind == "range":
+        _size_of(_pattern_subject)
+        if _result == _operand_a or (_operand_b == 1 and _result > _operand_a):
+            _pattern_fit = 1
+    _boolean(_pattern_fit)
+    _push(_result)
+
+
+def _op_match_slice():
+    _stack_pop()
+    _pattern_subject = _result
+    _size_of(_pattern_subject)
+    _pattern_stop = _result - _operand_b
+    _pattern_index = _operand_a
+    _allocate("list", 0, 0, 0, 0)
+    _pattern_capture = _result
+    while _pattern_index < _pattern_stop and _reason == "":
+        _sequence_at(_pattern_subject, _pattern_index)
+        if _reason == "":
+            _append_entry(_pattern_capture, 0, _result)
+        _pattern_index = _pattern_index + 1
+    if _reason == "":
+        _push(_pattern_capture)
+
+
+def _op_test_mapping():
+    _stack_pop()
+    if _item("kind", _result) == "dict":
+        _push(3)
+    else:
+        _push(2)
+
+
+def _op_set_pattern_key():
+    _stack_pop()
+    _pattern_dummy = _result
+    _stack_pop()
+    _pattern_key = _result
+    _stack_pop()
+    _pattern_seen = _result
+    _hashable(_pattern_key)
+    if _reason == "":
+        _map_find(_pattern_seen, _pattern_key)
+        if _result > 0:
+            _raise_error("ValueError", "duplicate mapping pattern key")
+        else:
+            _append_entry(_pattern_seen, _pattern_key, _pattern_dummy)
+
+
+def _op_test_instance():
+    _stack_pop()
+    _pattern_type = _result
+    _stack_pop()
+    _isinstance(_result, _pattern_type)
+    if _reason == "":
+        _boolean(_result)
+        _push(_result)
+
+
+def _pattern_attribute(subject, name, failure):
+    _get_attribute(subject, name)
+    if _reason == "":
+        _push(_result)
+    else:
+        _reason = ""
+        _replace("frame_pc", _frame, failure)
+
+
+def _op_match_attr():
+    _stack_pop()
+    _pattern_attribute(_result, _operand_b, _operand_a)
+
+
+def _op_match_position():
+    _stack_pop()
+    _pattern_type = _result
+    _stack_pop()
+    _pos_subject = _result
+    if _item("kind", _pattern_type) == "native" and _item("a", _pattern_type) != "range":
+        if _operand_b == 0:
+            _push(_pos_subject)
+        else:
+            _raise_error("TypeError", "class pattern has too many positional patterns")
+    else:
+        _class_member(_pattern_type, _sym_match_args)
+        _match_args = _result
+        if _item("kind", _match_args) != "tuple" or _operand_b >= _item("size", _match_args):
+            _raise_error("TypeError", "class pattern has too many positional patterns or invalid __match_args__")
+        else:
+            _sequence_at(_match_args, _operand_b)
+            if _item("kind", _result) != "str":
+                _raise_error("TypeError", "__match_args__ entries must be strings")
+            else:
+                _pos_name = _find("symbol_codes", _item("b", _result))
+                if _pos_name == 0:
+                    _replace("frame_pc", _frame, _operand_a)
+                else:
+                    _pattern_attribute(_pos_subject, _pos_name, _operand_a)
+
+
+def _op_make_function():
+    _build_function(_operand_a, _operand_b, _operand_c)
+
+
+def _op_make_class():
+    _stack_pop()
+    _build_class(_operand_a, _operand_b, _result)
+
+
+def _op_finalize_class():
+    _stack_pop()
+    _class_finalize_call(_result)
+
+
+def _op_call():
+    _call_from_stack(_operand_a, _operand_b, _operand_c)
+
+
+def _op_append_arg():
+    _stack_pop()
+    _extra_argument = _result
+    _stack_pop()
+    _append_entry(_result, 0, _extra_argument)
+
+
+def _op_set_kw():
+    _stack_pop()
+    _extra_value = _result
+    _stack_pop()
+    _extra_key = _result
+    _stack_pop()
+    _put_keyword(_result, _extra_key, _extra_value)
+
+
+def _op_merge_kw():
+    _stack_pop()
+    _extra_mapping = _result
+    _stack_pop()
+    _merge_keywords(_result, _extra_mapping)
+
+
+def _op_call_packed():
+    _stack_pop()
+    _packed_keywords = _result
+    _stack_pop()
+    _packed_positional = _result
+    _stack_pop()
+    _call_packed(_result, _packed_positional, _packed_keywords)
+
+
+def _op_return():
+    _stack_pop()
+    _payload = _result
+    _reason = "return"
+
+
+def _op_yield():
+    _stack_pop()
+    _yield(_result)
+
+
+def _op_yield_from():
+    _peek()
+    _replace("frame_delegate", _frame, _result)
+    _next_value(_result, "delegate", 0, 0)
+
+
+def _op_iter():
+    _stack_pop()
+    _iterate(_result)
+
+
+def _op_iter_next():
+    _stack_pop()
+    _next_value(_result, "loop", _operand_a, 0)
+
+
+def _op_unwind_jump():
+    _reason = "jump"
+    _payload = _operand_a
+    _goal = _operand_b
+
+
+def _op_handler():
+    _new_handler(_operand_b, _operand_a)
+
+
+def _op_end_handler():
+    _end_handler()
+
+
+def _op_end_finally():
+    _finish_finally()
+
+
+def _op_with_args():
+    _with_handler = _item("frame_handler", _frame)
+    if _item("handler_reason", _with_handler) == "raise":
+        _with_exception = _item("handler_payload", _with_handler)
+        _push(_item("a", _with_exception))
+        _push(_with_exception)
+    else:
+        _push(1)
+        _push(1)
+    _push(1)
+
+
+def _op_end_with():
+    _stack_pop()
+    _truth(_result)
+    _with_suppress = _result
+    _finish_finally()
+    if _reason == "raise" and _with_suppress == 1:
+        _reason = ""
+
+
+def _op_end_except():
+    _end_context(_item("frame_handler", _frame))
+
+
+def _op_match_exception():
+    _stack_pop()
+    _match_exception(_item("a", _item("frame_exception", _frame)), _result)
+    if _reason == "":
+        _boolean(_result)
+        _push(_result)
+
+
+def _op_bind_exception():
+    _store(_operand_a, _operand_b, _item("frame_exception", _frame))
+    _replace("handler_binding", _item("frame_handler", _frame), _operand_a)
+    _replace("handler_address", _item("frame_handler", _frame), _operand_b)
+
+
+def _op_raise():
+    _stack_pop()
+    _raise_value(_result)
+
+
+def _op_reraise():
+    _reraise()
+
+
+def _op_import():
+    _load_module(_operand_a)
+
+
+def _op_import_member():
+    _stack_pop()
+    _import_member(_result, _operand_a, _operand_b)
+
+
+def _op_native():
+    _allocate("native", _operand_a, 0, 0, 0)
+    _push(_result)

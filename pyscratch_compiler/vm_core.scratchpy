@@ -1,0 +1,467 @@
+def _allocate(kind, first, second, third, fourth):
+    if _free_object > 0:
+        _result = _free_object
+        _free_object = _item("d", _result)
+        _replace("kind", _result, kind)
+        _replace("a", _result, first)
+        _replace("b", _result, second)
+        _replace("c", _result, third)
+        _replace("d", _result, fourth)
+        _replace("defining_class", _result, 0)
+        _replace("class_mro", _result, 0)
+        _replace("head", _result, 0)
+        _replace("tail", _result, 0)
+        _replace("size", _result, 0)
+        _replace("version", _result, 0)
+    else:
+        _append("kind", kind)
+        _append("a", first)
+        _append("b", second)
+        _append("c", third)
+        _append("d", fourth)
+        _append("defining_class", 0)
+        _append("class_mro", 0)
+        _append("head", 0)
+        _append("tail", 0)
+        _append("size", 0)
+        _append("version", 0)
+        _append("object_marks", 0)
+        _result = _length("kind")
+    _gc_work = _gc_work + 1
+
+
+def _append_entry(owner, key, value):
+    _insert_entry(owner, 0, key, value)
+
+
+def _insert_entry(owner, before, key, value):
+    if before == 0:
+        _entry_previous = _item("tail", owner)
+    else:
+        _entry_previous = _item("entry_prev", before)
+    if _free_entry > 0:
+        _entry = _free_entry
+        _free_entry = _item("entry_next", _entry)
+        _replace("entry_key", _entry, key)
+        _replace("entry_value", _entry, value)
+        _replace("entry_next", _entry, before)
+        _replace("entry_prev", _entry, _entry_previous)
+    else:
+        _append("entry_key", key)
+        _append("entry_value", value)
+        _append("entry_next", before)
+        _append("entry_prev", _entry_previous)
+        _append("entry_marks", 0)
+        _entry = _length("entry_key")
+    if _entry_previous == 0:
+        _replace("head", owner, _entry)
+    else:
+        _replace("entry_next", _entry_previous, _entry)
+    if before == 0:
+        _replace("tail", owner, _entry)
+    else:
+        _replace("entry_prev", before, _entry)
+    _replace("size", owner, _item("size", owner) + 1)
+    _replace("version", owner, _item("version", owner) + 1)
+    _gc_work = _gc_work + 1
+    _result = _entry
+
+
+def _remove_entry(owner, entry):
+    _removed_prev = _item("entry_prev", entry)
+    _removed_next = _item("entry_next", entry)
+    if _removed_prev == 0:
+        _replace("head", owner, _removed_next)
+    else:
+        _replace("entry_next", _removed_prev, _removed_next)
+    if _removed_next == 0:
+        _replace("tail", owner, _removed_prev)
+    else:
+        _replace("entry_prev", _removed_next, _removed_prev)
+    _replace("size", owner, _item("size", owner) - 1)
+    _replace("version", owner, _item("version", owner) + 1)
+
+
+def _entry_at(owner, index):
+    if index < _item("size", owner) / 2:
+        _result = _item("head", owner)
+        _at_index = 0
+        while _at_index < index:
+            _result = _item("entry_next", _result)
+            _at_index = _at_index + 1
+    else:
+        _result = _item("tail", owner)
+        _at_index = _item("size", owner) - 1
+        while _at_index > index:
+            _result = _item("entry_prev", _result)
+            _at_index = _at_index - 1
+
+
+def _raw_find(owner, key):
+    _result = _item("head", owner)
+    _raw_found = 0
+    while _result > 0 and _raw_found == 0:
+        if _item("entry_key", _result) == key:
+            _raw_found = 1
+        else:
+            _result = _item("entry_next", _result)
+
+
+def _raw_get(owner, key):
+    _raw_find(owner, key)
+    if _result > 0:
+        _result = _item("entry_value", _result)
+
+
+def _raw_put(owner, key, value):
+    _raw_find(owner, key)
+    if _result == 0:
+        _append_entry(owner, key, value)
+    else:
+        _replace("entry_value", _result, value)
+
+
+def _lexical_env(address):
+    if address == -1:
+        _result = _item("frame_global", _frame)
+    else:
+        _result = _item("frame_env", _frame)
+        _lexical_remaining = address
+        while _lexical_remaining > 0:
+            _result = _item("d", _result)
+            _lexical_remaining = _lexical_remaining - 1
+
+
+def _store(name, address, value):
+    _lexical_env(address)
+    _raw_put(_result, name, value)
+
+
+def _load(name, address):
+    if address == -2:
+        _raw_get(_item("frame_env", _frame), name)
+        if _result == 0:
+            _load(name, -1)
+    else:
+        _lexical_env(address)
+        _raw_get(_result, name)
+        if _result == 0:
+            if address == -1:
+                _raw_get(_builtins, name)
+            if _result == 0:
+                _message = _join("name '", _join(_item("symbol_names", name), "' is not bound"))
+                if address == 0:
+                    _raise_error("UnboundLocalError", _message)
+                else:
+                    _raise_error("NameError", _message)
+
+
+def _delete_name(name, address):
+    _lexical_env(address)
+    _raw_get(_result, name)
+    if _result == 0:
+        if address == 0:
+            _raise_error("UnboundLocalError", "local name is not bound")
+        else:
+            _raise_error("NameError", "name is not bound")
+    else:
+        _store(name, address, 0)
+
+
+def _new_frame(environment, module, entry, mode, associated):
+    if _free_frame > 0:
+        _result = _free_frame
+        _free_frame = _item("frame_parent", _result)
+        _replace("frame_env", _result, environment)
+        _replace("frame_global", _result, module)
+        _replace("frame_pc", _result, entry)
+        _replace("frame_parent", _result, _frame)
+        _replace("frame_depth", _result, _item("frame_depth", _frame) + 1)
+        _replace("frame_mode", _result, mode)
+        _replace("frame_associated", _result, associated)
+        _replace("frame_stack", _result, 0)
+        _replace("frame_height", _result, 0)
+        _replace("frame_handler", _result, 0)
+        _replace("frame_exception", _result, _item("frame_exception", _frame))
+        _replace("frame_next_mode", _result, "")
+        _replace("frame_next_arg", _result, 0)
+        _replace("frame_next_default", _result, 0)
+        _replace("frame_class", _result, 0)
+        _replace("frame_self", _result, 0)
+        _replace("frame_site_line", _result, _line)
+        _replace("frame_delegate", _result, 0)
+    else:
+        _append("frame_env", environment)
+        _append("frame_global", module)
+        _append("frame_pc", entry)
+        _append("frame_parent", _frame)
+        _append("frame_depth", _item("frame_depth", _frame) + 1)
+        _append("frame_mode", mode)
+        _append("frame_associated", associated)
+        _append("frame_stack", 0)
+        _append("frame_height", 0)
+        _append("frame_handler", 0)
+        _append("frame_exception", _item("frame_exception", _frame))
+        _append("frame_next_mode", "")
+        _append("frame_next_arg", 0)
+        _append("frame_next_default", 0)
+        _append("frame_class", 0)
+        _append("frame_self", 0)
+        _append("frame_site_line", _line)
+        _append("frame_delegate", 0)
+        _append("frame_marks", 0)
+        _result = _length("frame_env")
+    _gc_work = _gc_work + 1
+
+
+def _push(value):
+    if _stack_free == 0:
+        _append("stack_value", value)
+        _append("stack_prev", _item("frame_stack", _frame))
+        _push_index = _length("stack_value")
+    else:
+        _push_index = _stack_free
+        _stack_free = _item("stack_prev", _push_index)
+        _replace("stack_value", _push_index, value)
+        _replace("stack_prev", _push_index, _item("frame_stack", _frame))
+    _replace("frame_stack", _frame, _push_index)
+    _replace("frame_height", _frame, _item("frame_height", _frame) + 1)
+
+
+def _peek():
+    _result = _item("stack_value", _item("frame_stack", _frame))
+
+
+def _stack_pop():
+    _pop_index = _item("frame_stack", _frame)
+    _result = _item("stack_value", _pop_index)
+    _replace("frame_stack", _frame, _item("stack_prev", _pop_index))
+    _replace("frame_height", _frame, _item("frame_height", _frame) - 1)
+    _replace("stack_prev", _pop_index, _stack_free)
+    _stack_free = _pop_index
+
+
+def _trim(height):
+    while _item("frame_height", _frame) > height:
+        _stack_pop()
+
+
+def _new_handler(kind, destination):
+    _handler_old = _item("frame_handler", _frame)
+    if _free_handler > 0:
+        _result = _free_handler
+        _free_handler = _item("handler_prev", _result)
+        _replace("handler_prev", _result, _handler_old)
+        _replace("handler_kind", _result, kind)
+        _replace("handler_target", _result, destination)
+        _replace("handler_height", _result, _item("frame_height", _frame))
+        _replace("handler_depth", _result, _item("handler_depth", _handler_old) + 1)
+        _replace("handler_old_exception", _result, _item("frame_exception", _frame))
+        _replace("handler_reason", _result, "")
+        _replace("handler_payload", _result, 0)
+        _replace("handler_goal", _result, 0)
+        _replace("handler_binding", _result, 0)
+        _replace("handler_address", _result, 0)
+    else:
+        _append("handler_prev", _handler_old)
+        _append("handler_kind", kind)
+        _append("handler_target", destination)
+        _append("handler_height", _item("frame_height", _frame))
+        _append("handler_depth", _item("handler_depth", _handler_old) + 1)
+        _append("handler_old_exception", _item("frame_exception", _frame))
+        _append("handler_reason", "")
+        _append("handler_payload", 0)
+        _append("handler_goal", 0)
+        _append("handler_binding", 0)
+        _append("handler_address", 0)
+        _result = _length("handler_kind")
+    _replace("frame_handler", _frame, _result)
+
+
+def _end_handler():
+    _end_index = _item("frame_handler", _frame)
+    _replace("frame_handler", _frame, _item("handler_prev", _end_index))
+    _replace("handler_prev", _end_index, _free_handler)
+    _free_handler = _end_index
+
+
+def _end_context(handler):
+    if _item("handler_binding", handler) > 0:
+        _store(_item("handler_binding", handler), _item("handler_address", handler), 0)
+    _replace("frame_exception", _frame, _item("handler_old_exception", handler))
+    _end_handler()
+
+
+def _raise_error(name, message):
+    _result = _item("exception_types", _find("exception_names", name))
+    _allocate("exception", _result, message, 0, 0)
+    _reason = "raise"
+    _payload = _result
+    _error_line = _line
+    _error_module = _item("frame_global", _frame)
+
+
+def _is_exception_type(value):
+    _subclass(value, _item("exception_types", 1))
+
+
+def _raise_value(value):
+    if _item("kind", value) == "exception":
+        _reason = "raise"
+        _payload = value
+        _error_line = _line
+        _error_module = _item("frame_global", _frame)
+    elif _item("kind", value) == "exception_type":
+        _allocate("exception", value, "", 0, 0)
+        _raise_value(_result)
+    elif _item("kind", value) == "class":
+        _is_exception_type(value)
+        if _result == 1:
+            _allocate("exception", value, "", 0, 0)
+            _raise_value(_result)
+        else:
+            _raise_error("TypeError", "exceptions must derive from BaseException")
+    else:
+        _raise_error("TypeError", "exceptions must derive from BaseException")
+
+
+def _reraise():
+    if _item("frame_exception", _frame) > 0:
+        _raise_value(_item("frame_exception", _frame))
+    else:
+        _raise_error("RuntimeError", "no active exception to reraise")
+
+
+def _subclass(kind, parent):
+    _result = 0
+    _ancestor = _item("head", _item("class_mro", kind))
+    while _ancestor > 0 and _result == 0:
+        if _item("entry_value", _ancestor) == parent:
+            _result = 1
+        else:
+            _ancestor = _item("entry_next", _ancestor)
+
+
+def _match_exception(exception_type, candidate):
+    if _item("kind", candidate) == "tuple":
+        _match_members(exception_type, _item("head", candidate))
+    else:
+        _is_exception_type(candidate)
+        if _result == 1:
+            _subclass(exception_type, candidate)
+        else:
+            _raise_error("TypeError", "except requires an exception type")
+            _result = 0
+
+
+def _match_members(exception_type, entry):
+    _result = 0
+    if entry > 0:
+        _match_exception(exception_type, _item("entry_value", entry))
+        if _result == 0 and _reason == "":
+            _match_members(exception_type, _item("entry_next", entry))
+
+
+def _unwind():
+    _unwind_handler = _item("frame_handler", _frame)
+    _unwind_depth = _item("handler_depth", _unwind_handler) + 0
+    if _reason == "jump" and _unwind_depth <= _goal:
+        _replace("frame_pc", _frame, _payload)
+        _reason = ""
+    elif _unwind_handler == 0:
+        if _reason == "return":
+            _finish_return(_payload)
+        else:
+            _finish_raise()
+    else:
+        _trim(_item("handler_height", _unwind_handler))
+        _unwind_kind = _item("handler_kind", _unwind_handler)
+        _unwind_target = _item("handler_target", _unwind_handler)
+        if _unwind_kind == "finally" or _unwind_kind == "with":
+            _end_handler()
+            _new_handler("resume", 0)
+            _replace("handler_reason", _result, _reason)
+            _replace("handler_payload", _result, _payload)
+            _replace("handler_goal", _result, _goal)
+            if _reason == "raise":
+                _replace("frame_exception", _frame, _payload)
+            _reason = ""
+            _replace("frame_pc", _frame, _unwind_target)
+        elif _unwind_kind == "except" and _reason == "raise":
+            _end_handler()
+            _new_handler("context", 0)
+            _replace("frame_exception", _frame, _payload)
+            _reason = ""
+            _replace("frame_pc", _frame, _unwind_target)
+        elif _unwind_kind == "resume" or _unwind_kind == "context":
+            _end_context(_unwind_handler)
+        else:
+            _end_handler()
+
+
+def _finish_finally():
+    _final_handler = _item("frame_handler", _frame)
+    _reason = _item("handler_reason", _final_handler)
+    _payload = _item("handler_payload", _final_handler)
+    _goal = _item("handler_goal", _final_handler)
+    _end_context(_final_handler)
+
+
+def _finish_raise():
+    _trim(0)
+    _raised_from = _frame
+    _raised_mode = _item("frame_next_mode", _frame)
+    _raised_generator = 0
+    if _item("frame_mode", _frame) == "generator":
+        _raised_generator = 1
+        _replace("b", _item("frame_associated", _frame), "done")
+    if _item("frame_mode", _frame) == "module":
+        _replace("loaded_modules", _item("a", _item("frame_global", _frame)), 0)
+    _frame = _item("frame_parent", _frame)
+    if _raised_generator == 1:
+        _replace("frame_parent", _raised_from, 0)
+        _generator_failed(_raised_mode)
+    elif _item("frame_mode", _raised_from) == "custom_next":
+        _subclass(_item("a", _payload), _item("exception_types", _find("exception_names", "StopIteration")))
+        if _result == 1:
+            _custom_next_args = _item("frame_associated", _raised_from)
+            if _item("a", _custom_next_args) != "next" or _item("c", _custom_next_args) != 0:
+                _reason = ""
+                _iterator_done_value = 1
+                _raw_get(_payload, _sym_value)
+                if _result > 0:
+                    _iterator_done_value = _result
+                _generator_exhausted(_item("a", _custom_next_args), _item("b", _custom_next_args), _item("c", _custom_next_args), _iterator_done_value)
+    if _frame == 0 and _reason == "raise":
+        _subclass(_item("a", _payload), _item("exception_types", _find("exception_names", "SystemExit")))
+        if _result == 1:
+            _raw_get(_payload, _sym_exit_code)
+            _integer(_result)
+            if _result == 0:
+                _exit_message = _item("b", _payload)
+                if _exit_message != "":
+                    print(_exit_message)
+            _reason = ""
+    if _frame == 0 and _reason == "raise":
+        _error_name = _item("symbol_names", _item("b", _item("a", _payload)))
+        _error_text = _item("b", _payload)
+        if _error_text != "":
+            _error_name = _join(_error_name, _join(": ", _error_text))
+        _error_file = _item("module_files", _item("a", _error_module))
+        if _error_module == _builtins:
+            _error_file = "<builtins>"
+        _source_line(_error_line)
+        print(_join(_error_name, _join(" [", _join(_error_file, _join(":", _join(_error_line, "]"))))))
+        _reason = ""
+
+
+def _source_line(address):
+    _source_low = 1
+    _source_high = _length("code_line_starts")
+    while _source_low < _source_high:
+        _source_mid = _math("floor", (_source_low + _source_high + 1) / 2)
+        if _item("code_line_starts", _source_mid) <= address:
+            _source_low = _source_mid
+        else:
+            _source_high = _source_mid - 1
+    _error_line = _item("code_line", _source_low)

@@ -1,0 +1,166 @@
+def _data_descriptor(member):
+    _result = 0
+    if _item("kind", member) == "property":
+        _result = 1
+    elif _item("kind", member) == "instance":
+        _class_member(_item("a", member), _sym_descriptor_set)
+        if _result == 0:
+            _class_member(_item("a", member), _sym_descriptor_delete)
+        _result = _result > 0
+
+
+def _descriptor_binding(member, receiver):
+    _class_member(_item("a", member), _sym_descriptor_get)
+    if _result == 0:
+        _result = member
+    elif _item("kind", receiver) == "class":
+        _allocate("descriptor_getter", member, 1, receiver, 0)
+    else:
+        _allocate("descriptor_getter", member, receiver, _item("a", receiver), 0)
+
+
+def _descriptor_get(binding):
+    _descriptor_object = _item("a", binding)
+    _class_member(_item("a", _descriptor_object), _sym_descriptor_get)
+    _bind_member(_result, _descriptor_object, _member_owner)
+    _clear("call_arguments")
+    _clear("call_keyword_handles")
+    _append("call_arguments", _item("c", binding))
+    _append("call_arguments", _item("b", binding))
+    _invoke(_result, 2, 0, 0, "normal", 0, 0)
+
+
+def _descriptor_write(member, receiver, value, result):
+    _descriptor_mode = "discard"
+    if result == 1:
+        _descriptor_mode = "attribute_result"
+    if _item("kind", member) == "property":
+        _descriptor_setter = _item("b", member)
+        if _descriptor_setter <= 1:
+            _raise_error("AttributeError", "property has no setter")
+        else:
+            _clear("call_arguments")
+            _clear("call_keyword_handles")
+            _append("call_arguments", value)
+            _append("call_arguments", receiver)
+            _invoke(_descriptor_setter, 2, 0, 0, _descriptor_mode, 0, 0)
+    else:
+        _class_member(_item("a", member), _sym_descriptor_set)
+        if _result == 0:
+            _raise_error("AttributeError", "descriptor has no setter")
+        else:
+            _bind_member(_result, member, _member_owner)
+            _clear("call_arguments")
+            _clear("call_keyword_handles")
+            _append("call_arguments", value)
+            _append("call_arguments", receiver)
+            _invoke(_result, 2, 0, 0, _descriptor_mode, 0, 0)
+
+
+def _descriptor_remove(member, receiver, result):
+    _descriptor_mode = "discard"
+    if result == 1:
+        _descriptor_mode = "attribute_result"
+    if _item("kind", member) == "property":
+        _descriptor_deleter = _item("c", member)
+        if _descriptor_deleter <= 1:
+            _raise_error("AttributeError", "property has no deleter")
+        else:
+            _clear("call_arguments")
+            _clear("call_keyword_handles")
+            _append("call_arguments", receiver)
+            _invoke(_descriptor_deleter, 1, 0, 0, _descriptor_mode, 0, 0)
+    else:
+        _class_member(_item("a", member), _sym_descriptor_delete)
+        if _result == 0:
+            _raise_error("AttributeError", "descriptor has no deleter")
+        else:
+            _bind_member(_result, member, _member_owner)
+            _clear("call_arguments")
+            _clear("call_keyword_handles")
+            _append("call_arguments", receiver)
+            _invoke(_result, 1, 0, 0, _descriptor_mode, 0, 0)
+
+
+def _property_constructor(positional):
+    _property_getter = 1
+    _property_setter = 1
+    _property_deleter = 1
+    _property_doc = 1
+    if positional >= 1:
+        _argument(1)
+        _property_getter = _result
+    if positional >= 2:
+        _argument(2)
+        _property_setter = _result
+    if positional >= 3:
+        _argument(3)
+        _property_deleter = _result
+    if positional >= 4:
+        _argument(4)
+        _property_doc = _result
+    _allocate("property", _property_getter, _property_setter, _property_deleter, _property_doc)
+    _push(_result)
+
+
+def _property_decorator(operation, owner, positional):
+    if positional != 1:
+        _arg_failure("property decorator expects one argument")
+    else:
+        _argument(1)
+        _property_new = _result
+        _property_getter = _item("a", owner)
+        _property_setter = _item("b", owner)
+        _property_deleter = _item("c", owner)
+        if operation == "property.getter":
+            _property_getter = _property_new
+        elif operation == "property.setter":
+            _property_setter = _property_new
+        else:
+            _property_deleter = _property_new
+        _allocate("property", _property_getter, _property_setter, _property_deleter, _item("d", owner))
+        _push(_result)
+
+
+def _property_attribute(owner, name):
+    if name == _sym_property_fget:
+        _result = _item("a", owner)
+    elif name == _sym_property_fset:
+        _result = _item("b", owner)
+    elif name == _sym_property_fdel:
+        _result = _item("c", owner)
+    elif name == _sym_property_doc:
+        _result = _item("d", owner)
+    else:
+        _lookup_native_attribute(owner, name, "property")
+
+
+def _class_finalize_call(cls):
+    _descriptor_entry = _item("head", cls)
+    _class_has_names = 0
+    while _descriptor_entry > 0 and _class_has_names == 0:
+        _descriptor_candidate = _item("entry_value", _descriptor_entry)
+        if _item("kind", _descriptor_candidate) == "instance":
+            _class_member(_item("a", _descriptor_candidate), _sym_descriptor_name)
+            if _result > 0:
+                _class_has_names = 1
+        _descriptor_entry = _item("entry_next", _descriptor_entry)
+    if _class_has_names == 1:
+        _raw_get(_builtins, _sym_descriptor_names)
+        _clear("call_arguments")
+        _clear("call_keyword_handles")
+        _append("call_arguments", cls)
+        _invoke(_result, 1, 0, 0, "class_names", cls, 0)
+    else:
+        _finish_class_hook(cls)
+
+
+def _finish_class_hook(cls):
+    _class_member_after(cls, _sym_init_subclass, cls)
+    if _result == 0:
+        _push(cls)
+    else:
+        _bind_member(_result, cls, _member_owner)
+        _clear("call_arguments")
+        _clear("call_keyword_handles")
+        _invoke(_result, 0, 0, 0, "class_finalize", cls, 0)

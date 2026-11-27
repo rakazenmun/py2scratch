@@ -1,0 +1,167 @@
+def _number_with_base(value, base):
+    _integer(base)
+    if _result == 0:
+        _arg_failure("base must be an integer")
+    elif _item("a", base) != 0 and (_item("a", base) < 2 or _item("a", base) > 36):
+        _raise_error("ValueError", "base must be zero or between 2 and 36")
+    elif _item("kind", value) == "bytes":
+        _bytes_ascii(value)
+        _parse_base(_result, _item("a", base))
+    elif _item("kind", value) == "str":
+        _parse_base(_item("a", value), _item("a", base))
+    else:
+        _arg_failure("explicit base requires a string or bytes")
+
+
+def _parse_base(text, base):
+    if base == 10:
+        _parse_int(text)
+    else:
+        _parse_radix(text, base)
+
+
+def _parse_radix(text, base):
+    _radix_length = _text_size(text)
+    _radix_pos = 1
+    _radix_negative = 0
+    _radix_skip_space(text)
+    if _letter(_radix_pos, text) == "-":
+        _radix_negative = 1
+        _radix_pos += 1
+    elif _letter(_radix_pos, text) == "+":
+        _radix_pos += 1
+    _radix_base = base
+    _radix_zero_only = 0
+    _radix_prefix = 0
+    if _letter(_radix_pos, text) == "0":
+        _radix_marker = _letter(_radix_pos + 1, text)
+        if _radix_marker == "b" and (base == 2 or base == 0):
+            _radix_prefix = 2
+        elif _radix_marker == "o" and (base == 8 or base == 0):
+            _radix_prefix = 8
+        elif _radix_marker == "x" and (base == 16 or base == 0):
+            _radix_prefix = 16
+        elif base == 0:
+            _radix_zero_only = 1
+    if _radix_prefix > 0:
+        _radix_base = _radix_prefix
+        _radix_pos += 2
+        if _letter(_radix_pos, text) == "_":
+            _radix_pos += 1
+    elif base == 0:
+        _radix_base = 10
+    _radix_value = "0"
+    _radix_count = 0
+    _radix_expect_digit = 1
+    _radix_done = 0
+    while _radix_pos <= _radix_length and _radix_done == 0:
+        _radix_char = _letter(_radix_pos, text)
+        _radix_digit(_radix_char)
+        if _result >= 0:
+            _radix_digit_value = _result
+            _decimal_multiply(_radix_value, _join("", _radix_base))
+            _decimal_add(_result, _join("", _radix_digit_value))
+            _radix_value = _result
+            _radix_expect_digit = 0
+            _radix_count += 1
+            _radix_pos += 1
+        elif _radix_char == "_" and _radix_expect_digit == 0:
+            _radix_expect_digit = 1
+            _radix_pos += 1
+        else:
+            _radix_done = 1
+    _radix_skip_space(text)
+    if (_radix_count == 0 or _radix_expect_digit == 1) or (_radix_pos <= _radix_length or (_radix_zero_only == 1 and _radix_value != "0")):
+        _raise_error("ValueError", "invalid literal for integer base")
+    else:
+        _decimal_sign(_radix_value, _radix_negative)
+        _decimal_box(_result)
+
+
+def _radix_digit(character):
+    _radix_digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    _radix_digit_index = 1
+    _result = -1
+    while _radix_digit_index <= _radix_base and _result < 0:
+        if character == _letter(_radix_digit_index, _radix_digits):
+            _result = _radix_digit_index - 1
+        _radix_digit_index += 1
+
+
+def _radix_skip_space(text):
+    while _radix_pos <= _radix_length and _text_contains(" \t\n\r\v\f", _letter(_radix_pos, text)):
+        _radix_pos += 1
+
+
+def _parse_float(text):
+    _float_input_size = _text_size(text)
+    _floating_pos = 1
+    _floating_value = ""
+    _float_skip_space(text)
+    _float_sign(text)
+    _float_token_start = _floating_pos
+    _decimal_part(text, _float_token_start, _float_input_size - _float_token_start + 1)
+    _float_literal_tail = _result
+    _float_literal_end = _text_size(_float_literal_tail)
+    while _float_literal_end > 0 and _text_contains(" \t\n\r\v\f", _letter(_float_literal_end, _float_literal_tail)):
+        _float_literal_end -= 1
+    _decimal_part(_float_literal_tail, 1, _float_literal_end)
+    if _result == "nan":
+        _box_float("NaN")
+    elif _result == "inf" or _result == "infinity":
+        if _floating_value == "-":
+            _box_float("-Infinity")
+        else:
+            _box_float("Infinity")
+    else:
+        _parse_finite_float(text)
+
+
+def _parse_finite_float(text):
+    _float_digits(text)
+    _float_significand = _float_count
+    if _letter(_floating_pos, text) == ".":
+        _floating_value = _join(_floating_value, ".")
+        _floating_pos += 1
+        _float_digits(text)
+        _float_significand += _float_count
+    _float_exponent_valid = 1
+    if _letter(_floating_pos, text) == "e":
+        _floating_value = _join(_floating_value, "e")
+        _floating_pos += 1
+        _float_sign(text)
+        _float_digits(text)
+        if _float_count == 0:
+            _float_exponent_valid = 0
+    _float_skip_space(text)
+    if (_float_significand == 0 or _float_exponent_valid == 0) or _floating_pos <= _float_input_size:
+        _raise_error("ValueError", "invalid ASCII floating-point literal")
+    else:
+        _box_float(_floating_value * 1)
+
+
+def _float_skip_space(text):
+    while _floating_pos <= _float_input_size and _text_contains(" \t\n\r\v\f", _letter(_floating_pos, text)):
+        _floating_pos += 1
+
+
+def _float_sign(text):
+    _float_sign_char = _letter(_floating_pos, text)
+    if _float_sign_char == "-" or _float_sign_char == "+":
+        _floating_value = _join(_floating_value, _float_sign_char)
+        _floating_pos += 1
+
+
+def _float_digits(text):
+    _float_count = 0
+    _float_digits_done = 0
+    while _floating_pos <= _float_input_size and _float_digits_done == 0:
+        _float_digit_char = _letter(_floating_pos, text)
+        if _text_contains("0123456789", _float_digit_char):
+            _floating_value = _join(_floating_value, _float_digit_char)
+            _float_count += 1
+            _floating_pos += 1
+        elif _float_digit_char == "_" and (_float_count > 0 and _floating_pos < _float_input_size) and _text_contains("0123456789", _letter(_floating_pos + 1, text)):
+            _floating_pos += 1
+        else:
+            _float_digits_done = 1

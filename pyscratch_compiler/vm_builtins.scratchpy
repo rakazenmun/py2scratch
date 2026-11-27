@@ -1,0 +1,1284 @@
+def _format(value, quoted):
+    _formatted = ""
+    _clear("format_path")
+    _format_value(value, quoted)
+
+
+def _format_value(value, quoted):
+    _format_kind = _item("kind", value)
+    if _format_kind == "str":
+        if quoted == 0:
+            _formatted = _join(_formatted, _item("a", value))
+        else:
+            _quote_text(_item("a", value))
+    elif _format_kind == "bytes":
+        _format_bytes(value)
+    elif _format_kind == "int":
+        _formatted = _join(_formatted, _item("a", value))
+    elif _format_kind == "float":
+        _float_payload = _item("a", value)
+        if _float_payload == "Infinity":
+            _float_text = "inf"
+        elif _float_payload == "-Infinity":
+            _float_text = "-inf"
+        elif _float_payload == "NaN":
+            _float_text = "nan"
+        elif _float_payload == 0 and 1 / _float_payload < 0:
+            _float_text = "-0.0"
+        else:
+            _format_finite_float(_float_payload)
+        _formatted = _join(_formatted, _float_text)
+    elif _format_kind == "none":
+        _formatted = _join(_formatted, "None")
+    elif _format_kind == "bool":
+        if _item("a", value) == 1:
+            _formatted = _join(_formatted, "True")
+        else:
+            _formatted = _join(_formatted, "False")
+    elif (_format_kind == "list" or _format_kind == "tuple") or (_format_kind == "dict" or _format_kind == "set"):
+        _format_collection(value, _format_kind)
+    elif _format_kind == "exception":
+        _formatted = _join(_formatted, _item("b", value))
+    elif _format_kind == "range":
+        _formatted = _join(_formatted, _join("range(", _join(_item("a", value), _join(", ", _item("b", value)))))
+        if _item("c", value) != "1":
+            _formatted = _join(_formatted, _join(", ", _item("c", value)))
+        _formatted = _join(_formatted, ")")
+    elif _format_kind == "native" and _find("native_type_names", _item("a", value)) > 0:
+        _formatted = _join(_formatted, _join("<class '", _join(_item("a", value), "'>")))
+    elif _format_kind == "class" or _format_kind == "exception_type":
+        _formatted = _join(_formatted, _join("<class '", _join(_item("symbol_names", _item("b", value)), "'>")))
+    else:
+        _formatted = _join(_formatted, _join("<", _join(_format_kind, ">")))
+
+
+def _quote_text(value):
+    _quote = "'"
+    if _text_contains(value, "'") and not _text_contains(value, '"'):
+        _quote = '"'
+    _formatted = _join(_formatted, _quote)
+    _quote_pos = 1
+    while _quote_pos <= _text_size(value):
+        _quote_char = _letter(_quote_pos, value)
+        if _quote_char == _quote or _quote_char == "\\":
+            _formatted = _join(_formatted, _join("\\", _quote_char))
+        elif _quote_char == "\n":
+            _formatted = _join(_formatted, "\\n")
+        elif _quote_char == "\r":
+            _formatted = _join(_formatted, "\\r")
+        elif _quote_char == "\t":
+            _formatted = _join(_formatted, "\\t")
+        else:
+            _formatted = _join(_formatted, _quote_char)
+        _quote_pos = _quote_pos + 1
+    _formatted = _join(_formatted, _quote)
+
+
+def _format_collection(value, kind):
+    if kind == "set" and _item("size", value) == 0:
+        _formatted = _join(_formatted, "set()")
+    else:
+        if kind == "list":
+            _formatted = _join(_formatted, "[")
+        elif kind == "tuple":
+            _formatted = _join(_formatted, "(")
+        else:
+            _formatted = _join(_formatted, "{")
+        if _find("format_path", value) > 0:
+            _formatted = _join(_formatted, "...")
+        elif _length("format_path") >= 64:
+            _formatted = _join(_formatted, "...")
+        else:
+            _append("format_path", value)
+            _format_entries(_item("head", value), kind)
+            if kind == "tuple" and _item("size", value) == 1:
+                _formatted = _join(_formatted, ",")
+            _pop("format_path")
+        if kind == "list":
+            _formatted = _join(_formatted, "]")
+        elif kind == "tuple":
+            _formatted = _join(_formatted, ")")
+        else:
+            _formatted = _join(_formatted, "}")
+
+
+def _format_entries(entry, kind):
+    if entry > 0:
+        if kind == "dict" or kind == "set":
+            _format_value(_item("entry_key", entry), 1)
+            if kind == "dict":
+                _formatted = _join(_formatted, ": ")
+        if kind != "set":
+            _format_value(_item("entry_value", entry), 1)
+        if _item("entry_next", entry) > 0:
+            _formatted = _join(_formatted, ", ")
+            _format_entries(_item("entry_next", entry), kind)
+
+
+def _write(text):
+    _write_cursor = 1
+    while _write_cursor <= _text_size(text):
+        _write_char = _letter(_write_cursor, text)
+        if _write_char == "\n":
+            print(_pending_output)
+            _pending_output = ""
+        else:
+            _pending_output = _join(_pending_output, _write_char)
+        _write_cursor = _write_cursor + 1
+
+
+def _print_args(positional, keywords, offset):
+    _print_sep = " "
+    _print_end = "\n"
+    _print_seen_sep = 0
+    _print_seen_end = 0
+    _print_cursor = 1
+    while _print_cursor <= keywords and _reason == "":
+        _print_key = _find("symbol_codes", _item("b", _item("call_keyword_handles", _print_cursor)))
+        _argument(positional + _print_cursor)
+        if _item("kind", _result) != "str" and _result != 1:
+            _arg_failure("print separator and terminator must be strings or None")
+        elif _print_key == _sym_sep and _print_seen_sep == 0:
+            _print_seen_sep = 1
+            if _result != 1:
+                _print_sep = _item("a", _result)
+        elif _print_key == _sym_end and _print_seen_end == 0:
+            _print_seen_end = 1
+            if _result != 1:
+                _print_end = _item("a", _result)
+        else:
+            _arg_failure("unsupported or duplicate print argument")
+        _print_cursor = _print_cursor + 1
+    if _reason == "":
+        _print_cursor = 1
+        while _print_cursor <= positional:
+            if _print_cursor > 1:
+                _write(_print_sep)
+            _argument(_print_cursor)
+            _format(_result, 0)
+            _write(_formatted)
+            _print_cursor = _print_cursor + 1
+        _write(_print_end)
+        _push(1)
+
+
+def _digit_string(text):
+    _digit_code = ""
+    _digit_index = 1
+    _digit_match = 0
+    while _digit_index <= _text_size(text) and _reason == "":
+        _digit_match = _find("character_text", _letter(_digit_index, text))
+        if _digit_match == 0:
+            _raise_error("NotImplementedError", "cannot encode this dynamic string")
+        else:
+            _digit_code = _join(_digit_code, _item("character_code", _digit_match))
+        _digit_index = _digit_index + 1
+    if _reason == "":
+        _allocate("str", text, _digit_code, _text_size(text), 0)
+
+
+def _to_string(value):
+    if _item("kind", value) == "str":
+        _result = value
+    elif _item("kind", value) == "none":
+        _result = _item("constant_handles", _text_none)
+    elif _item("kind", value) == "bool":
+        if _item("a", value) == 1:
+            _result = _item("constant_handles", _text_true)
+        else:
+            _result = _item("constant_handles", _text_false)
+    else:
+        _numeric(value)
+        if _result == 1:
+            _format(value, 0)
+            _digit_string(_formatted)
+        else:
+            _raise_error("NotImplementedError", "str currently accepts scalar values")
+
+
+def _format_field(value, specification, conversion):
+    if conversion == 114 and _item("kind", value) == "str":
+        _quote_string(value)
+    else:
+        _to_string(value)
+    if _reason == "" and _item("c", specification) > 0:
+        _format_padding(_result, specification, value, conversion)
+
+
+def _join_string_piece(output, text, code, length):
+    _replace("a", output, _join(_item("a", output), text))
+    _replace("b", output, _join(_item("b", output), code))
+    _replace("c", output, _item("c", output) + length)
+
+
+def _join_ascii_piece(output, text):
+    _digit_string(text)
+    if _reason == "":
+        _join_string_piece(output, text, _item("b", _result), _item("c", _result))
+
+
+def _quote_string(value):
+    _quoted_mark = "'"
+    if _text_contains(_item("a", value), "'") and not _text_contains(_item("a", value), '"'):
+        _quoted_mark = '"'
+    _allocate("str", "", "", 0, 0)
+    _quoted_output = _result
+    _join_ascii_piece(_quoted_output, _quoted_mark)
+    _quoted_index = 0
+    while _quoted_index < _item("c", value) and _reason == "":
+        _string_char(value, _quoted_index)
+        _quoted_char = _item("a", _result)
+        if _quoted_char == "\n":
+            _join_ascii_piece(_quoted_output, "\\n")
+        elif _quoted_char == "\t":
+            _join_ascii_piece(_quoted_output, "\\t")
+        elif _quoted_char == "\r":
+            _join_ascii_piece(_quoted_output, "\\r")
+        else:
+            _quoted_piece = _result
+            if _quoted_char == _quoted_mark or _quoted_char == "\\":
+                _join_ascii_piece(_quoted_output, "\\")
+            _join_string_piece(_quoted_output, _quoted_char, _item("b", _quoted_piece), 1)
+        _quoted_index = _quoted_index + 1
+    if _reason == "":
+        _join_ascii_piece(_quoted_output, _quoted_mark)
+        _result = _quoted_output
+
+
+def _format_padding(text, specification, original, conversion):
+    _format_spec = _item("a", specification)
+    _format_from = 1
+    _format_to = _item("c", specification)
+    _padding_alignment = ">"
+    if conversion > 0 or _item("kind", original) == "str":
+        _padding_alignment = "<"
+    _format_head = _letter(1, _format_spec)
+    _format_tail = _letter(_format_to, _format_spec)
+    if _format_head == "<" or _format_head == ">" or _format_head == "^":
+        _padding_alignment = _format_head
+        _format_from = 2
+    if _format_tail == "d":
+        _integer(original)
+        if conversion > 0 or _result == 0:
+            _raise_error("ValueError", "d formatting requires an integer")
+        _format_to = _format_to - 1
+    elif _format_tail == "s":
+        if conversion < 0 and _item("kind", original) != "str":
+            _raise_error("ValueError", "s formatting requires a string")
+        _format_to = _format_to - 1
+    _padding_fill = " "
+    if _format_from == 1 and _letter(_format_from, _format_spec) == "0":
+        _padding_fill = "0"
+    _padding_width = 0
+    while _format_from <= _format_to and _reason == "":
+        _format_digit = _letter(_format_from, _format_spec)
+        if _text_contains("0123456789", _format_digit) and _format_digit != "":
+            _padding_width = _padding_width * 10 + _format_digit
+        else:
+            _raise_error("NotImplementedError", "f-string format supports width, alignment, d and s")
+        _format_from = _format_from + 1
+    if _padding_width > 10000 and _reason == "":
+        _raise_error("OverflowError", "f-string width is limited to 10000 characters")
+    if _reason == "":
+        _add_padding(text, _padding_width - _item("c", text), _padding_fill, _padding_alignment)
+
+
+def _add_padding(text, count, fill, alignment):
+    if count <= 0:
+        _result = text
+    else:
+        _allocate("str", "", "", 0, 0)
+        _padded_output = _result
+        _padding_left = count
+        if alignment == "<":
+            _padding_left = 0
+        elif alignment == "^":
+            _padding_left = _math("floor", count / 2)
+        _padding_right = count - _padding_left
+        _padding_source = text
+        if fill == "0" and (alignment == ">" and _letter(1, _item("a", text)) == "-"):
+            _join_ascii_piece(_padded_output, "-")
+            _slice_sign_start = 0
+            _box_number("int", 1)
+            _slice_sign_start = _result
+            _allocate("slice", _slice_sign_start, 1, 1, 0)
+            _slice(text, _result)
+            _padding_source = _result
+        _pad_repeated(_padded_output, fill, _padding_left)
+        _join_string_piece(_padded_output, _item("a", _padding_source), _item("b", _padding_source), _item("c", _padding_source))
+        _pad_repeated(_padded_output, fill, _padding_right)
+        _result = _padded_output
+
+
+def _pad_repeated(output, fill, length):
+    _digit_string(fill)
+    _pad_code = _item("b", _result)
+    _pad_step = 0
+    while _pad_step < length:
+        _join_string_piece(output, fill, _pad_code, 1)
+        _pad_step = _pad_step + 1
+
+
+def _to_int(value):
+    _numeric(value)
+    if _result == 1:
+        if _item("kind", value) == "int":
+            _result = value
+        elif _item("kind", value) == "float" and _item("a", value) == "NaN":
+            _raise_error("ValueError", "cannot convert NaN to integer")
+        elif _item("a", value) < 0:
+            _box_number("int", _math("ceiling", _item("a", value)))
+        else:
+            _box_number("int", _math("floor", _item("a", value)))
+    elif _item("kind", value) == "str":
+        _parse_int(_item("a", value))
+    elif _item("kind", value) == "bytes":
+        _bytes_ascii(value)
+        _parse_int(_result)
+    else:
+        _raise_error("TypeError", "int requires a number or a decimal string")
+
+
+def _parse_int(text):
+    _int_index = 1
+    _int_negative = 0
+    _int_value = ""
+    while _int_index <= _text_size(text) and _text_contains(" \t\n\r\v\f", _letter(_int_index, text)):
+        _int_index = _int_index + 1
+    if _letter(_int_index, text) == "-":
+        _int_negative = 1
+        _int_index = _int_index + 1
+    elif _letter(_int_index, text) == "+":
+        _int_index = _int_index + 1
+    _int_stopped = 0
+    while _int_index <= _text_size(text) and _int_stopped == 0:
+        _int_character = _letter(_int_index, text)
+        if _text_contains("0123456789", _int_character):
+            _int_value = _join(_int_value, _int_character)
+            _int_index = _int_index + 1
+        elif _int_character == "_" and (_int_value != "" and _int_index < _text_size(text)) and _text_contains("0123456789", _letter(_int_index + 1, text)):
+            _int_index = _int_index + 1
+        else:
+            _int_stopped = 1
+    while _int_index <= _text_size(text) and _text_contains(" \t\n\r\v\f", _letter(_int_index, text)):
+        _int_index = _int_index + 1
+    if _int_value == "" or _int_index <= _text_size(text):
+        _raise_error("ValueError", "expected an ASCII decimal integer")
+    else:
+        _decimal_trim(_int_value)
+        _decimal_sign(_result, _int_negative)
+        _decimal_box(_result)
+
+
+def _range_args(positional):
+    if positional < 1 or positional > 3:
+        _arg_failure("range expects one to three arguments")
+    else:
+        _range_start = 0
+        _range_stop = 0
+        _range_step = 1
+        _range_argument_index = 1
+        while _range_argument_index <= positional and _reason == "":
+            _argument(_range_argument_index)
+            _range_argument = _result
+            _integer(_range_argument)
+            if _result == 0:
+                _arg_failure("range arguments must be integers")
+            elif positional == 1:
+                _range_stop = _item("a", _range_argument)
+            elif _range_argument_index == 1:
+                _range_start = _item("a", _range_argument)
+            elif _range_argument_index == 2:
+                _range_stop = _item("a", _range_argument)
+            else:
+                _range_step = _item("a", _range_argument)
+            _range_argument_index = _range_argument_index + 1
+        if _reason == "":
+            _make_range(_join("", _range_start), _join("", _range_stop), _join("", _range_step))
+            if _reason == "":
+                _push(_result)
+
+
+def _collection_from(kind, source):
+    _allocate(kind, 0, 0, 0, 0)
+    _collect_output = _result
+    if kind == "dict" and _item("kind", source) == "dict":
+        _collect_entry = _item("head", source)
+        while _collect_entry > 0:
+            _append_entry(_collect_output, _item("entry_key", _collect_entry), _item("entry_value", _collect_entry))
+            _collect_entry = _item("entry_next", _collect_entry)
+    elif source > 0:
+        _iterator(source)
+        _collect_iter = _result
+        if _reason == "":
+            if _item("kind", _collect_iter) == "generator":
+                _raise_error("NotImplementedError", "consume generators with a loop or comprehension")
+            else:
+                _next_plain(_collect_iter)
+                while _result > 0 and _reason == "":
+                    if kind == "set":
+                        _map_put(_collect_output, _result, 1)
+                    elif kind == "dict":
+                        _collect_pair = _result
+                        if _item("kind", _collect_pair) == "list" or _item("kind", _collect_pair) == "tuple":
+                            if _item("size", _collect_pair) == 2:
+                                _map_put(_collect_output, _item("entry_value", _item("head", _collect_pair)), _item("entry_value", _item("tail", _collect_pair)))
+                            else:
+                                _raise_error("ValueError", "dictionary entries must contain two values")
+                        else:
+                            _raise_error("TypeError", "dictionary entries must be pairs")
+                    else:
+                        _append_entry(_collect_output, 0, _result)
+                    if _reason == "":
+                        _next_plain(_collect_iter)
+    _result = _collect_output
+
+
+def _isinstance(value, candidate):
+    _result = 0
+    if _item("kind", candidate) == "tuple":
+        _isinstance_members(value, _item("head", candidate))
+    elif candidate == _object:
+        _result = 1
+    elif _item("kind", candidate) == "class" or _item("kind", candidate) == "exception_type":
+        _raw_get(candidate, _sym_protocol_attrs)
+        if _result > 0:
+            _protocol_isinstance(value, _result)
+        else:
+            _raw_get(candidate, _sym_protocol_marker)
+            if _result == 3:
+                _arg_failure("runtime_checkable is required for protocol instance checks")
+            else:
+                _result = 0
+                if _item("kind", value) == "instance" or _item("kind", value) == "exception" or (_item("kind", value) == "tuple" and _item("a", value) > 0):
+                    _subclass(_item("a", value), candidate)
+                elif (_item("kind", value) == "int" or _item("kind", value) == "str") and _item("defining_class", value) > 0:
+                    _subclass(_item("defining_class", value), candidate)
+    elif _item("kind", candidate) == "native" and _find("native_type_names", _item("a", candidate)) > 0:
+        if _item("a", candidate) == "type":
+            _is_type(value)
+        elif _item("a", candidate) == "NotImplementedType" and value == _not_implemented:
+            _result = 1
+        elif _item("a", candidate) == "NoneType" and _item("kind", value) == "none":
+            _result = 1
+        elif _item("a", candidate) == "builtin_function_or_method" and (_item("kind", value) == "native" or _item("kind", value) == "native_method"):
+            _result = 1
+        elif _item("kind", value) == _item("a", candidate):
+            _result = 1
+        elif _item("kind", value) == "bool" and _item("a", candidate) == "int":
+            _result = 1
+    else:
+        _arg_failure("isinstance requires a type or a tuple of types")
+
+
+def _isinstance_members(value, entry):
+    if entry > 0:
+        _isinstance(value, _item("entry_value", entry))
+        if _result == 0 and _reason == "":
+            _isinstance_members(value, _item("entry_next", entry))
+
+
+def _type_of(value):
+    _type_handle(value)
+    if _result == 0:
+        _raise_error("NotImplementedError", "type is unavailable for this value")
+    else:
+        _push(_result)
+
+
+def _type_handle(value):
+    _type_kind = _item("kind", value)
+    if _type_kind == "instance" or _type_kind == "exception" or (_type_kind == "tuple" and _item("a", value) > 0):
+        _result = _item("a", value)
+    elif (_type_kind == "int" or _type_kind == "str") and _item("defining_class", value) > 0:
+        _result = _item("defining_class", value)
+    elif _type_kind == "class" or _type_kind == "exception_type" or (_type_kind == "native" and _find("native_type_names", _item("a", value)) > 0):
+        _raw_get(_builtins, _sym_type)
+    else:
+        if _type_kind == "none":
+            _type_kind = "NoneType"
+        elif _type_kind == "not_implemented":
+            _type_kind = "NotImplementedType"
+        if _type_kind == "native" or _type_kind == "native_method":
+            _type_kind = "builtin_function_or_method"
+        _type_index = _find("native_type_names", _type_kind)
+        if _type_index > 0:
+            _raw_get(_builtins, _item("native_type_symbols", _type_index))
+        else:
+            _result = 0
+
+
+def _invoke_native(operation, receiver, positional, keywords, keyword_offset):
+    if operation == "print":
+        _print_dispatch(positional, keywords, keyword_offset)
+    elif operation == "_raw_print":
+        _print_args(positional, keywords, keyword_offset)
+    elif operation == "_native_stdout" and positional == 0:
+        _redirected_stdout()
+        if _result == 0:
+            _result = 1
+        _push(_result)
+    elif operation == "_current_exception" and positional == 0:
+        _exception_context = _item("frame_exception", _frame)
+        if not _exception_context > 0:
+            _exception_context = 1
+        _push(_exception_context)
+    elif operation == "_loaded_modules" and positional == 0:
+        _modules_snapshot()
+    elif operation == "_function_metadata" and positional == 1:
+        _argument(1)
+        _reflection_metadata(_result)
+    elif operation == "dict" and keywords > 0:
+        _raw_get(_builtins, _sym_dict_init)
+        _invoke(_result, positional, keywords, keyword_offset, "normal", 0, 0)
+    elif operation == "bytes" and (positional > 1 or keywords > 0):
+        _raw_get(_builtins, _sym_bytes_ctor)
+        _invoke(_result, positional, keywords, keyword_offset, "normal", 0, 0)
+    elif keywords > 0:
+        _arg_failure("this built-in does not accept keywords")
+    elif operation == "input":
+        _read_input(positional)
+    elif (operation == "stdin.read" or operation == "stdin.readline") or (operation == "stdin.buffer.read" or operation == "stdin.buffer.readline"):
+        _stdin_native(operation, positional)
+    elif operation == "getattr" or operation == "hasattr" or operation == "setattr" or operation == "delattr":
+        _attribute_builtin(operation, positional)
+    elif operation == "_split_whitespace" and positional == 2:
+        _argument(1)
+        _split_subject = _result
+        _argument(2)
+        _whitespace_split(_split_subject, _item("a", _result) + 0)
+    elif operation == "_enum_base" and positional == 2:
+        _argument(1)
+        _enum_class_arg = _result
+        _argument(2)
+        _enum_base(_enum_class_arg, _result)
+    elif operation == "_enum_allocate" and positional == 3:
+        _argument(1)
+        _enum_class_arg = _result
+        _argument(2)
+        _enum_value_arg = _result
+        _argument(3)
+        _enum_allocate(_enum_class_arg, _enum_value_arg, _result)
+    elif operation == "_pack_bytes" and positional == 1:
+        _argument(1)
+        _pack_bytes(_result)
+    elif operation == "sys.setrecursionlimit" and positional == 1:
+        _argument(1)
+        _set_recursion_limit(_result)
+    elif operation == "sys.getrecursionlimit" and positional == 0:
+        _box_number("int", _recursion_limit)
+        _push(_result)
+    elif operation == "sys.exit" and positional <= 1:
+        _raise_system_exit(positional)
+    elif receiver > 0:
+        _native_method(operation, receiver, positional)
+    elif _find("math_operations", operation) > 0:
+        _math_call(operation, positional)
+    elif operation == "html._entity" and positional == 1:
+        _argument(1)
+        _html_entity(_result)
+    elif operation == "unicode.property" and positional == 2:
+        _argument(1)
+        _unicode_field = _item("a", _result)
+        _argument(2)
+        _unicode_property(_unicode_field, _result)
+    elif operation == "unicode.compose" and positional == 2:
+        _argument(1)
+        _unicode_first = _item("a", _result)
+        _argument(2)
+        _unicode_compose(_unicode_first, _item("a", _result))
+    elif operation == "unicode.version" and positional == 0:
+        _digit_string(_item("unicode_version", 1))
+        _push(_result)
+    elif operation == "stringprep.mask" and positional == 1:
+        _argument(1)
+        _stringprep_mask(_result)
+    elif operation == "stringprep.case_map" and positional == 2:
+        _argument(1)
+        _prep_mapping = _item("a", _result)
+        _argument(2)
+        _stringprep_case(_prep_mapping, _result)
+    elif operation == "time.time" and positional == 0:
+        _box_float(_days_since_2000() * 86400 + 946684800)
+        _push(_result)
+    elif operation == "time.monotonic" and positional == 0:
+        _box_float(_timer())
+        _push(_result)
+    elif operation == "time.sleep" and positional == 1:
+        _argument(1)
+        _time_sleep(_result)
+    elif _find("random_operations", operation) > 0:
+        _random_native(operation, positional)
+    elif operation == "property" and positional <= 4:
+        _property_constructor(positional)
+    elif operation == "range":
+        _range_args(positional)
+    elif operation == "slice" and positional >= 1 and positional <= 3:
+        _slice_constructor(positional)
+    elif operation == "bytes":
+        _bytes_constructor(positional)
+    elif operation == "int" and positional == 2:
+        _argument(1)
+        _radix_input = _result
+        _argument(2)
+        _number_with_base(_radix_input, _result)
+        if _reason == "":
+            _push(_result)
+    elif operation == "bool" or operation == "int" or operation == "float" or operation == "str":
+        _scalar_builtin(operation, positional)
+    elif (operation == "list" or operation == "tuple") or (operation == "set" or operation == "dict"):
+        if positional > 1:
+            _arg_failure("collection constructor expects zero or one argument")
+        else:
+            _result = 0
+            if positional == 1:
+                _argument(1)
+            if _item("kind", _result) == "generator" or _item("kind", _result) == "instance" or _item("kind", _result) == "class":
+                _raw_get(_builtins, _item("collector_symbols", _find("collector_names", operation)))
+                _invoke(_result, 1, 0, 0, "normal", 0, 0)
+            else:
+                _collection_from(operation, _result)
+                if _reason == "":
+                    _push(_result)
+    elif operation == "next" and (positional == 1 or positional == 2):
+        _next_default = 0
+        if positional == 2:
+            _argument(2)
+            _next_default = _result
+        _argument(1)
+        _next_value(_result, "next", 0, _next_default)
+    elif operation == "isinstance" and positional == 2:
+        _argument(2)
+        _candidate_type = _result
+        _argument(1)
+        _isinstance(_result, _candidate_type)
+        if _reason == "":
+            _boolean(_result)
+            _push(_result)
+    elif operation == "issubclass" and positional == 2:
+        _argument(2)
+        _candidate_type = _result
+        _argument(1)
+        _is_subclass(_result, _candidate_type)
+        if _reason == "":
+            _boolean(_result)
+            _push(_result)
+    elif operation == "type" and positional == 3:
+        _argument(1)
+        _dynamic_name = _result
+        _argument(2)
+        _dynamic_bases = _result
+        _argument(3)
+        _type_create(_dynamic_name, _dynamic_bases, _result)
+    elif operation == "NoneType" and positional == 0:
+        _push(1)
+    elif operation == "super" and (positional == 0 or positional == 2):
+        if positional == 0:
+            _super_class = _item("frame_class", _frame)
+            _super_self = _item("frame_self", _frame)
+        else:
+            _argument(1)
+            _super_class = _result
+            _argument(2)
+            _super_self = _result
+        if _item("kind", _super_class) != "class" or _super_self == 0:
+            _arg_failure("super requires a class and an instance")
+        else:
+            _allocate("super", _super_class, _super_self, 0, 0)
+            _push(_result)
+    elif positional == 1:
+        _argument(1)
+        _native_one(operation, _result)
+    else:
+        _arg_failure("incorrect number of arguments")
+
+
+def _scalar_builtin(operation, positional):
+    if positional > 1:
+        _arg_failure("conversion expects zero or one argument")
+    elif positional == 0:
+        if operation == "bool":
+            _push(2)
+        elif operation == "str":
+            _push(_item("constant_handles", _text_empty))
+        else:
+            _box_number(operation, 0)
+            _push(_result)
+    else:
+        _argument(1)
+        if operation == "bool":
+            _truth_dispatch(_result, "bool", 0)
+        else:
+            _convert_value(operation, _result)
+
+
+def _convert_value(operation, value):
+    _result = 0
+    if _item("kind", value) == "instance" or _item("kind", value) == "exception" or ((_item("kind", value) == "int" or _item("kind", value) == "str") and _item("defining_class", value) > 0):
+        if operation == "str":
+            _lookup_special(value, _sym_str)
+            if _result == 0:
+                _lookup_special(value, _sym_repr)
+        elif operation == "int":
+            _lookup_special(value, _sym_int)
+        elif operation == "float":
+            _lookup_special(value, _sym_float)
+    if _result > 0:
+        _call_no_args(_result, operation, 0)
+    elif operation == "str":
+        _str_default(value)
+    else:
+        _scalar_value(operation, value)
+        if _reason == "":
+            _push(_result)
+
+
+def _str_default(value):
+    _str_kind = _item("kind", value)
+    if (_str_kind == "tuple" or _str_kind == "list") or (_str_kind == "dict" or _str_kind == "set"):
+        _raw_get(_builtins, _sym_repr_builtin)
+        _call_one_arg(_result, value, "str")
+    elif (_str_kind == "str" or _str_kind == "none") or (_str_kind == "bool" or _str_kind == "int" or _str_kind == "float"):
+        _to_string(value)
+        if _reason == "":
+            _push(_result)
+    else:
+        _format(value, 0)
+        _digit_string(_formatted)
+        if _reason == "":
+            _push(_result)
+
+
+def _scalar_value(operation, value):
+    if operation == "str":
+        _to_string(value)
+    elif operation == "int":
+        if _item("kind", value) == "int" and _item("defining_class", value) > 0:
+            _allocate("int", _item("a", value), _item("b", value), 0, 0)
+        else:
+            _to_int(value)
+    else:
+        _numeric(value)
+        if _result == 1:
+            if _item("kind", value) == "float":
+                _result = value
+            else:
+                _number_to_double(value)
+                if _reason == "":
+                    _box_float(_result)
+        elif _item("kind", value) == "str":
+            _parse_float(_item("a", value))
+        elif _item("kind", value) == "bytes":
+            _bytes_ascii(value)
+            _parse_float(_result)
+        else:
+            _arg_failure("float requires a number, string, or bytes")
+
+
+def _native_one(operation, value):
+    if operation == "type":
+        _type_of(value)
+    elif operation == "id":
+        _box_number("int", value)
+        _push(_result)
+    elif operation == "_render_scalar":
+        _render_scalar(value)
+    elif operation == "_plain_instance":
+        _plain_instance(value)
+    elif operation == "_instance_fields":
+        _instance_fields(value)
+    elif operation == "_object_kind":
+        _kind_index = _find("object_kind_names", _item("kind", value))
+        if _kind_index > 0:
+            _push(_item("constant_handles", _item("object_kind_constants", _kind_index)))
+        else:
+            _push(_item("constant_handles", _text_empty))
+    elif operation == "_is_type":
+        _is_type(value)
+        _boolean(_result)
+        _push(_result)
+    elif operation == "_mark_namedtuple":
+        _mark_namedtuple(value)
+    elif operation == "_function_details":
+        _function_details(value)
+    elif operation == "len":
+        _length_value(value)
+    elif operation == "iter":
+        _iterate(value)
+    elif operation == "ord":
+        _ordinal(value)
+    elif operation == "chr":
+        _character(value)
+    elif operation == "callable":
+        _called_kind = _item("kind", value)
+        if (_called_kind == "native" or _called_kind == "native_method") or (_called_kind == "function" or _called_kind == "method") or (_called_kind == "class" or _called_kind == "exception_type") or _called_kind == "staticmethod":
+            _push(3)
+        else:
+            _lookup_special(value, _sym_call)
+            _apply_truth(_result > 0, "bool", 0)
+    elif operation == "abs":
+        _lookup_special(value, _sym_abs)
+        if _result > 0:
+            _call_no_args(_result, "normal", 0)
+        else:
+            _numeric(value)
+            if _result == 0:
+                _arg_failure("abs requires a number")
+            else:
+                if _item("kind", value) == "float":
+                    if _item("a", value) == "NaN":
+                        _result = value
+                    else:
+                        _box_float(_math("abs", _item("a", value)))
+                else:
+                    _decimal_magnitude(_join("", _item("a", value)))
+                    _decimal_box(_result)
+                _push(_result)
+    elif operation == "staticmethod" or operation == "classmethod":
+        if _item("kind", value) != "function":
+            _arg_failure("method decorator requires a function")
+        else:
+            _allocate(operation, value, 0, 0, 0)
+            _push(_result)
+    elif operation == "property":
+        if _item("kind", value) != "function":
+            _arg_failure("property requires a getter function")
+        else:
+            _allocate("property", value, 0, 0, 0)
+            _push(_result)
+    else:
+        _arg_failure("incorrect number of arguments")
+
+
+def _native_method(operation, owner, positional):
+    if operation == "property.getter" or operation == "property.setter" or operation == "property.deleter":
+        _property_decorator(operation, owner, positional)
+    else:
+        _ordinary_native_method(operation, owner, positional)
+
+
+def _ordinary_native_method(operation, owner, positional):
+    if operation == "send" and positional == 1:
+        _argument(1)
+        _resume_generator(owner, "next", 0, 0, _result, 0)
+    elif operation == "throw_generator" and positional == 1:
+        _argument(1)
+        _throw_value = _result
+        if _item("kind", _throw_value) == "exception":
+            _resume_generator(owner, "next", 0, 0, 1, _throw_value)
+        else:
+            _is_exception_type(_throw_value)
+            if _result == 1:
+                _resume_generator(owner, "next", 0, 0, 1, _throw_value)
+            else:
+                _arg_failure("throw requires an exception type or instance")
+    elif operation == "close_generator" and positional == 0:
+        _allocate("exception", _item("exception_types", _find("exception_names", "GeneratorExit")), "", 0, 0)
+        _resume_generator(owner, "close", 0, 0, 1, _result)
+    elif operation == "append" and positional == 1:
+        _argument(1)
+        _append_entry(owner, 0, _result)
+        _push(1)
+    elif operation == "append_left" and positional == 1:
+        _argument(1)
+        _insert_entry(owner, _item("head", owner), 0, _result)
+        _push(1)
+    elif operation == "pop_left" and positional == 0:
+        _method_entry = _item("head", owner)
+        if _method_entry == 0:
+            _raise_error("IndexError", "pop from an empty sequence")
+        else:
+            _push(_item("entry_value", _method_entry))
+            _remove_entry(owner, _method_entry)
+    elif operation == "insert_list" and positional == 2:
+        _argument(1)
+        _insert_index(owner, _result)
+        if _reason == "":
+            _insert_before = _result
+            _argument(2)
+            _insert_entry(owner, _insert_before, 0, _result)
+            _push(1)
+    elif (operation == "bit_length" or operation == "bit_count") and positional == 0:
+        _integer_bits(owner, operation)
+    elif operation == "integer_ratio" and positional == 0:
+        _float_ratio(owner)
+    elif operation == "is_integer" and positional == 0:
+        _is_integral_float(owner)
+    elif _item("kind", owner) == "str" and positional == 0:
+        _text_method(operation, owner)
+    elif operation == "remove_set" and positional == 1:
+        _argument(1)
+        _remove_set_item(owner, _result)
+    elif operation == "add" and positional == 1:
+        _argument(1)
+        _map_put(owner, _result, 1)
+        if _reason == "":
+            _push(1)
+    elif operation == "pop_list" and positional <= 1:
+        if positional == 0:
+            _box_number("int", -1)
+        else:
+            _argument(1)
+        _index_of(owner, _result)
+        if _reason == "":
+            _entry_at(owner, _result)
+            _method_entry = _result
+            _push(_item("entry_value", _method_entry))
+            _remove_entry(owner, _method_entry)
+    elif operation == "get" and (positional == 1 or positional == 2):
+        _dict_get(owner, positional)
+    elif (operation == "keys" or operation == "values" or operation == "items") and positional == 0:
+        _allocate("view", owner, operation, 0, 0)
+        _push(_result)
+    elif operation == "clear" and positional == 0:
+        if _item("size", owner) > 0:
+            _replace("version", owner, _item("version", owner) + 1)
+        _replace("head", owner, 0)
+        _replace("tail", owner, 0)
+        _replace("size", owner, 0)
+        _push(1)
+    elif operation == "extend" and positional == 1:
+        _argument(1)
+        _extend(owner, _result, 0)
+    else:
+        _arg_failure("incorrect number of method arguments")
+
+
+def _dict_get(owner, positional):
+    _argument(1)
+    _method_key = _result
+    _hashable(_method_key)
+    if _reason == "":
+        _map_find(owner, _method_key)
+        if _reason == "":
+            if _result > 0:
+                _push(_item("entry_value", _result))
+            elif positional == 2:
+                _argument(2)
+                _push(_result)
+            else:
+                _push(1)
+
+
+def _extend(owner, source, return_owner):
+    if _item("kind", source) == "generator" or _item("kind", source) == "instance":
+        _clear("call_arguments")
+        _append("call_arguments", source)
+        _append("call_arguments", owner)
+        if return_owner == 1:
+            _raw_get(_builtins, _sym_extend_return)
+        else:
+            _raw_get(_builtins, _sym_extend)
+        _invoke(_result, 2, 0, 0, "normal", 0, 0)
+    else:
+        if source == owner:
+            _copy_entries(owner, owner)
+        else:
+            _collection_from("list", source)
+            if _reason == "":
+                _copy_entries(owner, _result)
+        if _reason == "":
+            if return_owner == 1:
+                _push(owner)
+            else:
+                _push(1)
+
+
+def _math_call(operation, positional):
+    _math_arguments = 1
+    if operation == "math.atan2" or operation == "math.copysign":
+        _math_arguments = 2
+    elif operation == "math.log" and positional == 2:
+        _math_arguments = 2
+    if positional != _math_arguments:
+        _arg_failure("incorrect number of math arguments")
+    else:
+        _argument(1)
+        _math_arg = _result
+        _numeric(_math_arg)
+        if _result == 0:
+            _math_hook(operation, _math_arg)
+        elif _item("kind", _math_arg) == "int" and (operation == "math.floor" or operation == "math.ceil" or operation == "math.trunc"):
+            _push(_math_arg)
+        elif operation == "math.log" or operation == "math.log2" or operation == "math.log10":
+            _math_log(operation, _math_arg, positional)
+            if _reason == "":
+                _push(_result)
+        else:
+            _number_to_double(_math_arg)
+            _math_first = _result
+            if _reason == "":
+                if positional == 1:
+                    _math_value(operation, _math_first)
+                else:
+                    _argument(2)
+                    _math_second_handle = _result
+                    _numeric(_math_second_handle)
+                    if _result == 0:
+                        _arg_failure("math function expects a numeric argument")
+                    else:
+                        _number_to_double(_math_second_handle)
+                        if _reason == "":
+                            _math_pair(operation, _math_first, _result)
+                if _reason == "":
+                    _push(_result)
+
+
+def _math_log(operation, value, positional):
+    _math_log_natural(value)
+    _math_log_first = _result
+    if _reason == "":
+        if positional == 2:
+            _argument(2)
+            _math_log_natural(_result)
+            if _reason == "":
+                if _result == 0:
+                    _raise_error("ZeroDivisionError", "log base is 1")
+                elif _math_log_first == "NaN" or _result == "NaN":
+                    _box_float("NaN")
+                else:
+                    _box_float(_math_log_first / _result)
+        elif _math_log_first == "NaN":
+            _box_float("NaN")
+        elif operation == "math.log":
+            _box_float(_math_log_first)
+        elif operation == "math.log2":
+            _box_float(_math_log_first / _math("ln", 2))
+        else:
+            _box_float(_math_log_first / _math("ln", 10))
+
+
+def _math_hook(operation, value):
+    _result = 0
+    if operation == "math.floor":
+        _lookup_special(value, _sym_floor)
+    elif operation == "math.ceil":
+        _lookup_special(value, _sym_ceil)
+    elif operation == "math.trunc":
+        _lookup_special(value, _sym_trunc)
+    if _result == 0:
+        _arg_failure("math function expects a numeric argument")
+    else:
+        _call_no_args(_result, "normal", 0)
+
+
+def _math_log_natural(value):
+    _numeric(value)
+    if _result == 0:
+        _arg_failure("logarithm expects a numeric argument")
+    elif _item("a", value) == "NaN" and _item("kind", value) == "float":
+        _result = "NaN"
+    elif _item("a", value) <= 0:
+        _raise_error("ValueError", "math domain error")
+    elif _item("kind", value) == "int" and _item("b", value) == 1 and _item("a", value) == "Infinity":
+        _leads(_item("a", value))
+        _result = _math("ln", _result) + _lead_exponent * _math("ln", 10)
+    else:
+        _result = _math("ln", _item("a", value))
+
+
+def _math_value(operation, value):
+    if operation == "math.isfinite":
+        _boolean(value != "NaN" and (value != "Infinity" and value != "-Infinity"))
+    elif operation == "math.isinf":
+        _boolean(value == "Infinity" or value == "-Infinity")
+    elif operation == "math.isnan":
+        _boolean(value == "NaN")
+    elif operation == "math.floor" or operation == "math.ceil" or operation == "math.trunc":
+        if value == "NaN":
+            _raise_error("ValueError", "cannot convert NaN to integer")
+        elif operation == "math.ceil" or (operation == "math.trunc" and value < 0):
+            _box_number("int", _math("ceiling", value))
+        else:
+            _box_number("int", _math("floor", value))
+    elif value == "NaN":
+        _box_float("NaN")
+    elif operation == "math.sqrt":
+        if value < 0:
+            _raise_error("ValueError", "math domain error")
+        else:
+            _box_float(_math("sqrt", value))
+    elif operation == "math.asin" or operation == "math.acos":
+        if value < -1 or value > 1:
+            _raise_error("ValueError", "math domain error")
+        elif operation == "math.asin":
+            _box_float(_math("asin", value) * _pi / 180)
+        else:
+            _box_float(_math("acos", value) * _pi / 180)
+    elif operation == "math.atan":
+        _box_float(_math("atan", value) * _pi / 180)
+    elif operation == "math.sin" or operation == "math.cos" or operation == "math.tan":
+        if value == "Infinity" or value == "-Infinity":
+            _raise_error("ValueError", "math domain error")
+        elif operation == "math.sin":
+            _box_float(_math("sin", value * 180 / _pi))
+        elif operation == "math.cos":
+            _box_float(_math("cos", value * 180 / _pi))
+        else:
+            _box_float(_math("tan", value * 180 / _pi))
+    elif operation == "math.exp":
+        if value == "Infinity":
+            _box_float(value)
+        else:
+            _box_number("float", _math("e ^", value))
+    elif operation == "math.fabs":
+        _box_float(_math("abs", value))
+    elif operation == "math.radians":
+        _box_float(value * (_pi / 180))
+    elif operation == "math.degrees":
+        _box_float(value * (180 / _pi))
+
+
+def _math_pair(operation, left, right):
+    _math_negative_right = right < 0 or (right == 0 and 1 / right < 0)
+    if operation == "math.copysign":
+        if left == "NaN":
+            _box_float("NaN")
+        elif _math_negative_right:
+            _box_float((0 - 1) * _math("abs", left))
+        else:
+            _box_float(_math("abs", left))
+    elif left == "NaN" or right == "NaN":
+        _box_float("NaN")
+    else:
+        _math_atan2(left, right)
+
+
+def _math_atan2(y, x):
+    _atan_y = y
+    _atan_x = x
+    if (y == "Infinity" or y == "-Infinity") and (x == "Infinity" or x == "-Infinity"):
+        if y < 0:
+            _atan_y = 0 - 1
+        else:
+            _atan_y = 1
+        if x < 0:
+            _atan_x = 0 - 1
+        else:
+            _atan_x = 1
+    if x == 0 and y == 0:
+        _atan_output = y
+    else:
+        _atan_output = _math("atan", _atan_y / _atan_x) * _pi / 180
+    if x < 0 or (x == 0 and 1 / x < 0 and y == 0):
+        if y < 0 or (y == 0 and 1 / y < 0):
+            _atan_output -= _pi
+        else:
+            _atan_output += _pi
+    _box_float(_atan_output)
+
+
+def _attribute_builtin(operation, positional):
+    if operation == "setattr" and positional == 3:
+        _argument(1)
+        _new_attr_owner = _result
+        _argument(2)
+        _intern_attribute(_result)
+        if _reason == "":
+            _new_attr_symbol = _result
+            _argument(3)
+            _set_attribute(_new_attr_owner, _new_attr_symbol, _result, 1)
+    elif (positional == 2 and operation != "setattr") or (positional == 3 and operation == "getattr"):
+        _argument(1)
+        _attribute_owner = _result
+        _argument(2)
+        if _item("kind", _result) != "str":
+            _arg_failure("attribute name must be a string")
+        else:
+            _attribute_name = _item("a", _result)
+            _intern_attribute(_result)
+            _attribute_symbol = _result
+            _result = 0
+            if operation == "delattr":
+                if _attribute_symbol > 0:
+                    _del_attribute(_attribute_owner, _attribute_symbol, 1)
+                else:
+                    _raise_error("AttributeError", _join("object has no attribute ", _attribute_name))
+            else:
+                if _attribute_symbol > 0:
+                    _lookup_attribute(_attribute_owner, _attribute_symbol)
+                if _reason == "":
+                    if _item("kind", _result) == "fallback_getter":
+                        _fallback_call = _item("a", _result)
+                        _fallback_name = _item("b", _result)
+                        _fallback_default = 1
+                        if positional == 3:
+                            _argument(3)
+                            _fallback_default = _result
+                        _clear("call_arguments")
+                        _clear("call_keyword_handles")
+                        _boolean(operation == "hasattr")
+                        _append("call_arguments", _result)
+                        _box_number("int", positional)
+                        _append("call_arguments", _result)
+                        _append("call_arguments", _fallback_default)
+                        _append("call_arguments", _fallback_name)
+                        _append("call_arguments", _fallback_call)
+                        _raw_get(_builtins, _sym_getattr_resolve)
+                        _invoke(_result, 5, 0, 0, "normal", 0, 0)
+                    elif operation == "hasattr":
+                        _apply_truth(_result > 0, "bool", 0)
+                    elif _result > 0:
+                        _push_attribute(_result)
+                    elif positional == 3:
+                        _argument(3)
+                        _push(_result)
+                    else:
+                        _raise_error("AttributeError", _join("object has no attribute ", _attribute_name))
+    else:
+        _arg_failure("incorrect number of arguments")
+
+
+def _insert_index(owner, index):
+    _integer(index)
+    if _result == 0:
+        _arg_failure("list index must be an integer")
+    else:
+        _insert_position = _item("a", index) + 0
+        _insert_size = _item("size", owner)
+        if _insert_position < 0:
+            _insert_position += _insert_size
+        if _insert_position < 0:
+            _insert_position = 0
+        _result = 0
+        if _insert_position < _insert_size:
+            _entry_at(owner, _insert_position)
+
+
+def _remove_set_item(owner, key):
+    _hashable(key)
+    if _reason == "":
+        _map_find(owner, key)
+        if _result > 0:
+            _remove_entry(owner, _result)
+            _push(1)
+        elif _reason == "":
+            _raise_error("KeyError", "set element not present")
+
+
+def _set_recursion_limit(value):
+    _integer(value)
+    if _result == 0:
+        _arg_failure("recursion limit must be an integer")
+    elif _item("a", value) > 2147483647 or _item("a", value) < -2147483648:
+        _raise_error("OverflowError", "recursion limit exceeds the supported integer range")
+    elif _item("a", value) < 1:
+        _raise_error("ValueError", "recursion limit must be positive")
+    elif _item("a", value) <= _item("frame_depth", _frame):
+        _raise_error("RecursionError", "recursion limit is too low for the current depth")
+    else:
+        _recursion_limit = _item("a", value)
+        _push(1)
+
+
+
+def _protocol_isinstance(value, requirements):
+    _protocol_entry = _item("head", requirements)
+    _protocol_ok = 1
+    while _protocol_entry > 0 and _protocol_ok == 1:
+        _intern_attribute(_item("entry_value", _protocol_entry))
+        _lookup_attribute(value, _result)
+        if _result == 0 or _item("kind", _result) == "fallback_getter":
+            _protocol_ok = 0
+        _protocol_entry = _item("entry_next", _protocol_entry)
+    _result = _protocol_ok

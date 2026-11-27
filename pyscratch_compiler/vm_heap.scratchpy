@@ -1,0 +1,154 @@
+def _mark_object(handle):
+    if handle > 0 and _item("object_marks", handle) != _gc_epoch:
+        _replace("object_marks", handle, _gc_epoch)
+        _append("mark_objects", handle)
+
+
+def _mark_frame(frame):
+    if frame > 0 and _item("frame_marks", frame) != _gc_epoch:
+        _replace("frame_marks", frame, _gc_epoch)
+        _append("mark_frames", frame)
+
+
+def _mark_object_children(handle):
+    _mark_kind = _item("kind", handle)
+    _mark_entry = _item("head", handle)
+    while _mark_entry > 0:
+        _replace("entry_marks", _mark_entry, _gc_epoch)
+        if _mark_kind == "dict" or _mark_kind == "set":
+            _mark_object(_item("entry_key", _mark_entry))
+        _mark_object(_item("entry_value", _mark_entry))
+        _mark_entry = _item("entry_next", _mark_entry)
+    if _mark_kind == "function":
+        _mark_object(_item("b", handle))
+        _mark_object(_item("c", handle))
+        _mark_object(_item("d", handle))
+        _mark_object(_item("defining_class", handle))
+    elif _mark_kind == "class" or _mark_kind == "env":
+        _mark_object(_item("d", handle))
+        if _mark_kind == "class":
+            _mark_object(_item("a", handle))
+            _mark_object(_item("c", handle))
+            _mark_object(_item("class_mro", handle))
+    elif (_mark_kind == "exception_type" or _mark_kind == "exception") or (_mark_kind == "instance" or _mark_kind == "view") or (_mark_kind == "iterator" or _mark_kind == "staticmethod") or _mark_kind == "classmethod":
+        _mark_object(_item("a", handle))
+        if _mark_kind == "exception_type":
+            _mark_object(_item("class_mro", handle))
+        elif _mark_kind == "exception":
+            _mark_object(_item("c", handle))
+    elif (_mark_kind == "slice" or _mark_kind == "method") or _mark_kind == "super":
+        _mark_object(_item("a", handle))
+        _mark_object(_item("b", handle))
+        if _mark_kind != "super":
+            _mark_object(_item("c", handle))
+    elif _mark_kind == "native_method":
+        _mark_object(_item("b", handle))
+    elif _mark_kind == "operator_args":
+        _mark_object(_item("b", handle))
+        _mark_object(_item("c", handle))
+    elif _mark_kind == "next_args":
+        _mark_object(_item("c", handle))
+    elif _mark_kind == "property" or _mark_kind == "property_getter" or _mark_kind == "descriptor_getter" or _mark_kind == "fallback_getter":
+        _mark_object(_item("a", handle))
+        _mark_object(_item("b", handle))
+        _mark_object(_item("c", handle))
+        if _mark_kind == "property":
+            _mark_object(_item("d", handle))
+    elif _mark_kind == "generator" and _item("b", handle) != "done":
+        _mark_frame(_item("a", handle))
+    elif (_mark_kind == "int" or _mark_kind == "str") and _item("defining_class", handle) > 0:
+        _mark_object(_item("defining_class", handle))
+    elif _mark_kind == "tuple" and _item("a", handle) > 0:
+        _mark_object(_item("a", handle))
+
+
+def _mark_frame_children(frame):
+    _mark_frame(_item("frame_parent", frame))
+    _mark_object(_item("frame_env", frame))
+    _mark_object(_item("frame_global", frame))
+    _mark_object(_item("frame_associated", frame))
+    _mark_object(_item("frame_exception", frame))
+    _mark_object(_item("frame_next_default", frame))
+    _mark_object(_item("frame_class", frame))
+    _mark_object(_item("frame_self", frame))
+    _mark_object(_item("frame_delegate", frame))
+    _mark_stack = _item("frame_stack", frame)
+    while _mark_stack > 0:
+        _mark_object(_item("stack_value", _mark_stack))
+        _mark_stack = _item("stack_prev", _mark_stack)
+    _mark_handler = _item("frame_handler", frame)
+    while _mark_handler > 0:
+        _mark_object(_item("handler_old_exception", _mark_handler))
+        if _item("handler_reason", _mark_handler) == "return" or _item("handler_reason", _mark_handler) == "raise":
+            _mark_object(_item("handler_payload", _mark_handler))
+        _mark_handler = _item("handler_prev", _mark_handler)
+
+
+def _collect_heap():
+    _gc_epoch = _gc_epoch + 1
+    _mark_object(1)
+    _mark_object(2)
+    _mark_object(3)
+    _mark_object(_builtins)
+    _mark_object(_object)
+    _mark_object(_error_module)
+    if _reason == "return" or _reason == "raise":
+        _mark_object(_payload)
+    _mark_frame(_frame)
+    _root_index = 1
+    while _root_index <= _length("constant_handles"):
+        _mark_object(_item("constant_handles", _root_index))
+        _root_index = _root_index + 1
+    _root_index = 1
+    while _root_index <= _length("loaded_modules"):
+        _mark_object(_item("loaded_modules", _root_index))
+        _root_index = _root_index + 1
+    while _length("mark_frames") > 0 or _length("mark_objects") > 0:
+        if _length("mark_frames") > 0:
+            _visit_marked_frame(_last("mark_frames"))
+        else:
+            _remove_marked_object(_last("mark_objects"))
+    _sweep_heap()
+    _gc_work = 0
+    _gc_threshold = 2000 + (_length("kind") + _length("entry_key")) / 3
+
+
+def _remove_marked_object(handle):
+    _pop("mark_objects")
+    _mark_object_children(handle)
+
+
+def _visit_marked_frame(frame):
+    _pop("mark_frames")
+    _mark_frame_children(frame)
+
+
+def _sweep_heap():
+    _free_object = 0
+    _sweep_index = _length("kind")
+    while _sweep_index > 0:
+        if _item("object_marks", _sweep_index) != _gc_epoch:
+            _replace("kind", _sweep_index, "dead")
+            _replace("d", _sweep_index, _free_object)
+            _free_object = _sweep_index
+        _sweep_index = _sweep_index - 1
+    _free_entry = 0
+    _sweep_index = _length("entry_key")
+    while _sweep_index > 0:
+        if _item("entry_marks", _sweep_index) != _gc_epoch:
+            _replace("entry_next", _sweep_index, _free_entry)
+            _free_entry = _sweep_index
+        _sweep_index = _sweep_index - 1
+    _sweep_saved_frame = _frame
+    _free_frame = 0
+    _sweep_index = _length("frame_env")
+    while _sweep_index > 0:
+        if _item("frame_marks", _sweep_index) != _gc_epoch:
+            _frame = _sweep_index
+            _trim(0)
+            while _item("frame_handler", _frame) > 0:
+                _end_handler()
+            _replace("frame_parent", _sweep_index, _free_frame)
+            _free_frame = _sweep_index
+        _sweep_index = _sweep_index - 1
+    _frame = _sweep_saved_frame

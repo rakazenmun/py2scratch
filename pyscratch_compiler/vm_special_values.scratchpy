@@ -1,0 +1,260 @@
+def _intern_attribute(name):
+    if _item("kind", name) != "str":
+        _arg_failure("attribute name must be a string")
+    else:
+        _name_encoded = _item("b", name)
+        _result = _find("symbol_codes", _name_encoded)
+        if _result == 0:
+            _append("symbol_codes", _name_encoded)
+            _append("symbol_names", _item("a", name))
+            _result = _length("symbol_names")
+
+
+def _symbol_handle(symbol):
+    _symbol_constant = _item("symbol_constants", symbol)
+    if _symbol_constant > 0:
+        _result = _item("constant_handles", _symbol_constant)
+    else:
+        _symbol_code = _item("symbol_codes", symbol)
+        _allocate("str", _item("symbol_names", symbol), _symbol_code, _text_size(_symbol_code) / 8, 0)
+
+
+def _plain_instance(value):
+    if _item("kind", value) == "instance":
+        _allocate("instance", _item("a", value), 0, 0, 0)
+        _push(_result)
+    else:
+        _push(value)
+
+
+def _instance_fields(value):
+    _allocate("dict", 0, 0, 0, 0)
+    _attributes_dict = _result
+    _attributes_entry = _item("head", value)
+    if _item("kind", value) == "instance" or _item("kind", value) == "class" or _item("kind", value) == "function" or _item("kind", value) == "module":
+        while _attributes_entry > 0:
+            _symbol_handle(_item("entry_key", _attributes_entry))
+            _append_entry(_attributes_dict, _result, _item("entry_value", _attributes_entry))
+            _attributes_entry = _item("entry_next", _attributes_entry)
+    _push(_attributes_dict)
+
+
+def _render_scalar(value):
+    _lookup_special(value, _sym_repr)
+    if _result > 0:
+        _call_no_args(_result, "str", 0)
+    elif _item("kind", value) == "str":
+        _quote_string(value)
+        _push(_result)
+    else:
+        _format(value, 1)
+        _digit_string(_formatted)
+        if _reason == "":
+            _push(_result)
+
+
+def _print_dispatch(positional, keywords, keyword_offset):
+    _redirected_stdout()
+    _advanced_print = 0
+    if _result > 0:
+        _advanced_print = 1
+    _print_test = 1
+    while _print_test <= keywords and _advanced_print == 0:
+        _print_keyword = _find("symbol_codes", _item("b", _item("call_keyword_handles", _print_test)))
+        if _print_keyword == _sym_file or _print_keyword == _sym_flush:
+            _advanced_print = 1
+        _print_test += 1
+    _clear("print_scan")
+    _clear("print_visited")
+    _print_test = 1
+    while _print_test <= positional and _advanced_print == 0:
+        _argument(_print_test)
+        _append("print_scan", _result)
+        _print_test += 1
+    while _length("print_scan") > 0 and _advanced_print == 0:
+        _inspect_print_value(_last("print_scan"))
+    if _advanced_print == 1:
+        _raw_get(_builtins, _sym_print_advanced)
+        _invoke(_result, positional, keywords, keyword_offset, "normal", 0, 0)
+    else:
+        _print_args(positional, keywords, keyword_offset)
+
+
+def _inspect_print_value(value):
+    _pop("print_scan")
+    _print_value_kind = _item("kind", value)
+    if _print_value_kind == "instance" or ((_print_value_kind == "int" or _print_value_kind == "str") and _item("defining_class", value) > 0):
+        _advanced_print = 1
+    elif _print_value_kind == "tuple" and _item("a", value) > 0:
+        _advanced_print = 1
+    elif (_print_value_kind == "list" or _print_value_kind == "tuple") or (_print_value_kind == "dict" or _print_value_kind == "set"):
+        if _find("print_visited", value) == 0:
+            _append("print_visited", value)
+            _print_value_entry = _item("head", value)
+            while _print_value_entry > 0:
+                if _print_value_kind == "dict" or _print_value_kind == "set":
+                    _append("print_scan", _item("entry_key", _print_value_entry))
+                if _print_value_kind != "set":
+                    _append("print_scan", _item("entry_value", _print_value_entry))
+                _print_value_entry = _item("entry_next", _print_value_entry)
+
+
+def _is_integral_float(value):
+    _ratio_source = _item("a", value)
+    _boolean(_ratio_source != "NaN" and (_ratio_source != "Infinity" and _ratio_source != "-Infinity") and _math("floor", _ratio_source) == _ratio_source)
+    _push(_result)
+
+
+def _float_ratio(value):
+    _ratio_source = _item("a", value)
+    if _item("kind", value) != "float":
+        if _item("kind", value) == "bool":
+            _box_number("int", _ratio_source)
+            _ratio_numerator = _result
+        else:
+            _ratio_numerator = value
+        _box_number("int", 1)
+        _push_ratio(_ratio_numerator, _result)
+    elif _ratio_source == "NaN":
+        _raise_error("ValueError", "cannot convert NaN to integer ratio")
+    elif _ratio_source == "Infinity" or _ratio_source == "-Infinity":
+        _raise_error("OverflowError", "cannot convert infinity to integer ratio")
+    else:
+        _ratio_shift = 0
+        while _ratio_source != _math("floor", _ratio_source):
+            _ratio_shift += 1
+            _ratio_source *= 2
+        _box_number("int", _ratio_source)
+        _ratio_numerator = _result
+        if _ratio_shift == 0:
+            _box_number("int", 1)
+        else:
+            _decimal_power("2", _join("", _ratio_shift))
+            _decimal_box(_result)
+        _push_ratio(_ratio_numerator, _result)
+
+
+def _push_ratio(numerator, denominator):
+    _allocate("tuple", 0, 0, 0, 0)
+    _ratio_pair = _result
+    _append_entry(_ratio_pair, 0, numerator)
+    _append_entry(_ratio_pair, 0, denominator)
+    _push(_ratio_pair)
+
+
+def _format_finite_float(value):
+    _float_text = _join("", value)
+    _float_magnitude = _math("abs", value)
+    if _text_contains(_float_text, "e"):
+        _float_marker = 1
+        while _letter(_float_marker, _float_text) != "e":
+            _float_marker += 1
+        _decimal_part(_float_text, _float_marker + 1, _text_size(_float_text) - _float_marker)
+        _float_exponent_value = _result + 0
+        _decimal_part(_float_text, 1, _float_marker - 1)
+        _float_scientific(_result, _float_exponent_value)
+    elif _float_magnitude >= 10000000000000000 or (_float_magnitude > 0 and _float_magnitude < 1 / 10000):
+        _float_fixed_scientific(value, _float_magnitude)
+    elif not _text_contains(_float_text, "."):
+        _float_text = _join(_float_text, ".0")
+
+
+def _float_fixed_scientific(value, magnitude):
+    _float_digits = _join("", magnitude)
+    _float_first = 1
+    _float_last = _text_size(_float_digits)
+    if magnitude >= 1:
+        _float_exponent_value = _float_last - 1
+    else:
+        _float_first = 3
+        while _letter(_float_first, _float_digits) == "0":
+            _float_first += 1
+        _float_exponent_value = 2 - _float_first
+    while _float_last > _float_first and _letter(_float_last, _float_digits) == "0":
+        _float_last -= 1
+    _float_head = _letter(_float_first, _float_digits)
+    if _float_last > _float_first:
+        _decimal_part(_float_digits, _float_first + 1, _float_last - _float_first)
+        _float_head = _join(_float_head, _join(".", _result))
+    if value < 0:
+        _float_head = _join("-", _float_head)
+    _float_scientific(_float_head, _float_exponent_value)
+
+
+def _float_scientific(mantissa, exponent):
+    _float_exp_sign = "+"
+    if exponent < 0:
+        _float_exp_sign = "-"
+    _float_exp_number = _math("abs", exponent)
+    _float_exp_digits = _join("", _float_exp_number)
+    if _float_exp_number < 10:
+        _float_exp_digits = _join("0", _float_exp_digits)
+    _float_text = _join(mantissa, _join("e", _join(_float_exp_sign, _float_exp_digits)))
+
+
+def _raise_system_exit(positional):
+    _make_exception(_item("exception_types", _find("exception_names", "SystemExit")), positional, 0, 0)
+    if _reason == "":
+        _stack_pop()
+        _raise_value(_result)
+
+
+
+def _redirected_stdout():
+    _result = 0
+    if _sys_module_id > 0:
+        _stdout_module = _item("loaded_modules", _sys_module_id)
+        if _stdout_module > 0:
+            _raw_get(_stdout_module, _sym_stdout)
+            _redirect_target = _result
+            _raw_get(_stdout_module, _sym_orig_stdout)
+            if _redirect_target != _result:
+                _result = _redirect_target
+            else:
+                _result = 0
+
+
+def _modules_snapshot():
+    _allocate("dict", 0, 0, 0, 0)
+    _snapshot = _result
+    _snapshot_index = 1
+    while _snapshot_index <= _length("loaded_modules"):
+        _snapshot_module = _item("loaded_modules", _snapshot_index)
+        if _snapshot_module > 0:
+            _snapshot_name = _item("constant_handles", _item("module_name_constants", _snapshot_index))
+            _append_entry(_snapshot, _snapshot_name, _snapshot_module)
+        _snapshot_index += 1
+    _push(_snapshot)
+
+
+def _reflection_metadata(value):
+    _reflect_kind = _item("kind", value)
+    _reflect_region = 0
+    _reflect_module = 0
+    if _reflect_kind == "method":
+        _reflect_region = _item("a", _item("a", value))
+    elif _reflect_kind == "function":
+        _reflect_region = _item("a", value)
+    elif _reflect_kind == "class":
+        _reflect_region = _item("defining_class", value)
+    elif _reflect_kind == "module":
+        _reflect_module = _item("a", value)
+    if _reflect_region > 0:
+        _reflect_module = _item("region_module", _reflect_region)
+    _allocate("tuple", 0, 0, 0, 0)
+    _reflect_output = _result
+    _boolean(_reflect_region > 0 and _item("function_generator", _reflect_region) == 1)
+    _append_entry(_reflect_output, 0, _result)
+    if _reflect_module > 0:
+        _append_entry(_reflect_output, 0, _item("constant_handles", _item("module_name_constants", _reflect_module)))
+        _append_entry(_reflect_output, 0, _item("constant_handles", _item("module_file_constants", _reflect_module)))
+    else:
+        _append_entry(_reflect_output, 0, 1)
+        _append_entry(_reflect_output, 0, 1)
+    if _reflect_region > 0:
+        _source_line(_item("function_entries", _reflect_region))
+        _box_number("int", _error_line)
+        _append_entry(_reflect_output, 0, _result)
+    else:
+        _append_entry(_reflect_output, 0, 1)
+    _push(_reflect_output)

@@ -1,0 +1,324 @@
+def _sequence_slice(owner, start, stop, step):
+    _span_kind = _item("kind", owner)
+    if step == 1 and start < stop and (_span_kind == "bytes" or (_span_kind == "str" and _text_size(_item("a", owner)) == _item("c", owner))):
+        _span_count = stop - start
+        if _span_kind == "bytes":
+            _decimal_part(_item("a", owner), start * 3 + 1, _span_count * 3)
+            _allocate("bytes", _result, 0, _span_count, 0)
+        else:
+            _decimal_part(_item("a", owner), start + 1, _span_count)
+            _span_text = _result
+            _decimal_part(_item("b", owner), start * 8 + 1, _span_count * 8)
+            _allocate("str", _span_text, _result, _span_count, 0)
+    elif _span_kind == "list" or _span_kind == "tuple":
+        _linked_slice(owner, start, stop, step)
+    else:
+        _allocate(_span_kind, "", "", 0, 0)
+        _span_output = _result
+        _span_position = start
+        while (_span_position < stop and step > 0) or (_span_position > stop and step < 0):
+            if _span_kind == "str":
+                _string_char(owner, _span_position)
+                _replace("a", _span_output, _join(_item("a", _span_output), _item("a", _result)))
+                _replace("b", _span_output, _join(_item("b", _span_output), _item("b", _result)))
+            else:
+                _decimal_part(_item("a", owner), _span_position * 3 + 1, 3)
+                _replace("a", _span_output, _join(_item("a", _span_output), _result))
+            _replace("c", _span_output, _item("c", _span_output) + 1)
+            _span_position += step
+        _result = _span_output
+
+
+def _linked_slice(owner, start, stop, step):
+    _allocate(_item("kind", owner), 0, 0, 0, 0)
+    _linked_output = _result
+    _linked_position = start
+    if (start < stop and step > 0) or (start > stop and step < 0):
+        _entry_at(owner, start)
+        _linked_entry = _result
+        while (_linked_position < stop and step > 0) or (_linked_position > stop and step < 0):
+            _append_entry(_linked_output, 0, _item("entry_value", _linked_entry))
+            _linked_position += step
+            if (_linked_position < stop and step > 0) or (_linked_position > stop and step < 0):
+                _linked_skip = _math("abs", step)
+                while _linked_skip > 0:
+                    if step > 0:
+                        _linked_entry = _item("entry_next", _linked_entry)
+                    else:
+                        _linked_entry = _item("entry_prev", _linked_entry)
+                    _linked_skip -= 1
+    _result = _linked_output
+
+
+def _byte_at(value, index):
+    _decimal_part(_item("a", value), index * 3 + 1, 3)
+    _result += 0
+
+
+def _bytes_ascii(value):
+    _ascii_position = 0
+    _ascii_text = ""
+    _ascii_table = _item("ascii_characters", 1)
+    while _ascii_position < _item("c", value):
+        _byte_at(value, _ascii_position)
+        if _result < 128:
+            _ascii_text = _join(_ascii_text, _letter(_result + 1, _ascii_table))
+        else:
+            _ascii_text = _join(_ascii_text, "?")
+        _ascii_position += 1
+    _result = _ascii_text
+
+
+def _bytes_contains(value, needle):
+    _bytes_needle_kind = _item("kind", needle)
+    if _bytes_needle_kind == "bytes":
+        _bytes_needle_text = _item("a", needle)
+        _bytes_needle_size = _item("c", needle)
+        _bytes_find(value, _bytes_needle_text, _bytes_needle_size)
+    elif _bytes_needle_kind == "int" or _bytes_needle_kind == "bool":
+        _bytes_number = _item("a", needle)
+        if _bytes_number < 0 or _bytes_number > 255:
+            _raise_error("ValueError", "byte must be in range(0, 256)")
+        else:
+            _byte_digits(_bytes_number)
+            _bytes_find(value, _result, 1)
+    else:
+        _raise_error("TypeError", "bytes membership expects an integer or bytes")
+
+
+def _byte_digits(number):
+    _result = _join("", number)
+    if number < 10:
+        _result = _join("00", _result)
+    elif number < 100:
+        _result = _join("0", _result)
+
+
+def _bytes_find(value, digits, length):
+    _bytes_scan = 0
+    _bytes_stop = _item("c", value) - length
+    _bytes_found = 0
+    while _bytes_scan <= _bytes_stop and _bytes_found == 0:
+        _decimal_part(_item("a", value), _bytes_scan * 3 + 1, length * 3)
+        if _join("b", _result) == _join("b", digits):
+            _bytes_found = 1
+        _bytes_scan += 1
+    _result = _bytes_found
+
+
+def _format_bytes(value):
+    _repr_pos = 0
+    _repr_single = 0
+    _repr_double = 0
+    while _repr_pos < _item("c", value):
+        _byte_at(value, _repr_pos)
+        if _result == 39:
+            _repr_single = 1
+        elif _result == 34:
+            _repr_double = 1
+        _repr_pos += 1
+    _repr_quote = "'"
+    _repr_quote_number = 39
+    if _repr_single == 1 and _repr_double == 0:
+        _repr_quote = '"'
+        _repr_quote_number = 34
+    _formatted = _join(_formatted, _join("b", _repr_quote))
+    _repr_pos = 0
+    while _repr_pos < _item("c", value):
+        _byte_at(value, _repr_pos)
+        _repr_byte = _result
+        if _repr_byte == _repr_quote_number or _repr_byte == 92:
+            _formatted = _join(_formatted, "\\")
+        if _repr_byte >= 32 and _repr_byte < 127:
+            _formatted = _join(_formatted, _letter(_repr_byte + 1, _item("ascii_characters", 1)))
+        elif _repr_byte == 9:
+            _formatted = _join(_formatted, "\\t")
+        elif _repr_byte == 10:
+            _formatted = _join(_formatted, "\\n")
+        elif _repr_byte == 13:
+            _formatted = _join(_formatted, "\\r")
+        else:
+            _repr_hex = "0123456789abcdef"
+            _formatted = _join(_formatted, _join("\\x", _join(_letter(_math("floor", _repr_byte / 16) + 1, _repr_hex), _letter(_repr_byte % 16 + 1, _repr_hex))))
+        _repr_pos += 1
+    _formatted = _join(_formatted, _repr_quote)
+
+
+def _set_arithmetic(operation, left, right):
+    if operation == "|" or operation == "&" or operation == "-" or operation == "^":
+        _allocate("set", 0, 0, 0, 0)
+        _set_output = _result
+        _set_copy_selected(left, right, operation)
+        if operation == "|" or operation == "^":
+            _set_copy_selected(right, left, "^")
+        _result = _set_output
+    else:
+        _arg_failure("unsupported set operator")
+
+
+def _set_copy_selected(source, other, operation):
+    _set_scan = _item("head", source)
+    while _set_scan > 0 and _reason == "":
+        _set_key = _item("entry_key", _set_scan)
+        _map_find(other, _set_key)
+        if operation == "|" or ((operation == "&" and _result > 0) or (operation != "&" and _result == 0)):
+            _append_entry(_set_output, _set_key, 1)
+        _set_scan = _item("entry_next", _set_scan)
+
+
+def _whitespace_split(owner, limit):
+    _allocate("list", 0, 0, 0, 0)
+    _words = _result
+    _word_limit = _item("c", owner)
+    _word_position = 0
+    while _word_position < _word_limit:
+        _whitespace_at(owner, _word_position)
+        if _result == 1:
+            _word_position += 1
+        else:
+            _word_start = _word_position
+            if _item("size", _words) == limit:
+                _word_position = _word_limit
+            else:
+                while _word_position < _word_limit and _result == 0:
+                    _word_position += 1
+                    if _word_position < _word_limit:
+                        _whitespace_at(owner, _word_position)
+            _sequence_slice(owner, _word_start, _word_position, 1)
+            _append_entry(_words, 0, _result)
+    _push(_words)
+
+
+def _whitespace_at(owner, position):
+    if _item("kind", owner) == "bytes":
+        _byte_at(owner, position)
+        if _result == 32 or (_result >= 9 and _result <= 13):
+            _result = 1
+        else:
+            _result = 0
+    else:
+        if _text_size(_item("a", owner)) == _item("c", owner):
+            _space_candidates = _item("whitespace_characters", 1)
+            _space_current = _letter(position + 1, _item("a", owner))
+        else:
+            _space_candidates = _item("whitespace_characters", 2)
+            _decimal_part(_item("b", owner), position * 8 + 1, 8)
+            _space_current = _result
+        if _text_contains(_space_candidates, _space_current):
+            _result = 1
+        else:
+            _result = 0
+
+
+def _ordinal(value):
+    _ordinal_kind = _item("kind", value)
+    if (_ordinal_kind == "bytes" or _ordinal_kind == "str") and _item("c", value) == 1:
+        if _ordinal_kind == "bytes":
+            _byte_at(value, 0)
+        else:
+            _decimal_part(_item("b", value), 2, 7)
+            _result += 0
+        _box_number("int", _result)
+        _push(_result)
+    else:
+        _arg_failure("ord requires one character or one byte")
+
+
+def _character(value):
+    _integer(value)
+    if _result == 0:
+        _arg_failure("chr requires an integer")
+    elif _item("a", value) < 0 or _item("a", value) > 1114111:
+        _raise_error("ValueError", "code point outside the Unicode range")
+    elif _item("a", value) == 8:
+        _raise_error("UnicodeError", "Scratch cannot store a backspace character")
+    else:
+        _character_code = _item("a", value)
+        _codepoint_text(_character_code)
+        _character_encoded = _result
+        _codepoint_character(_character_code)
+        _allocate("str", _result, _character_encoded, 1, 0)
+        _push(_result)
+
+
+def _bytes_constructor(positional):
+    if positional == 0:
+        _allocate("bytes", "", 0, 0, 0)
+        _push(_result)
+    elif positional == 1:
+        _argument(1)
+        _bytes_source = _result
+        _integer(_bytes_source)
+        if _result == 1:
+            _zero_bytes(_bytes_source)
+        elif _item("kind", _bytes_source) == "bytes":
+            _push(_bytes_source)
+        elif _item("kind", _bytes_source) == "str":
+            _arg_failure("encoding strings to bytes is unavailable")
+        else:
+            _raw_get(_builtins, _sym_collect_bytes)
+            _invoke(_result, 1, 0, 0, "normal", 0, 0)
+    else:
+        _arg_failure("bytes accepts zero or one argument in Scratch")
+
+
+def _zero_bytes(value):
+    if _item("a", value) < 0:
+        _raise_error("ValueError", "negative byte count")
+    elif _item("a", value) > 178956970:
+        _raise_error("OverflowError", "byte count exceeds Scratch string capacity")
+    else:
+        _bytes_zeros = ""
+        _bytes_repeat_chunk = "000"
+        _bytes_remaining = _item("a", value) + 0
+        while _bytes_remaining > 0:
+            if _bytes_remaining % 2 == 1:
+                _bytes_zeros = _join(_bytes_zeros, _bytes_repeat_chunk)
+            _bytes_remaining = _math("floor", _bytes_remaining / 2)
+            if _bytes_remaining > 0:
+                _bytes_repeat_chunk = _join(_bytes_repeat_chunk, _bytes_repeat_chunk)
+        _allocate("bytes", _bytes_zeros, 0, _item("a", value), 0)
+        _push(_result)
+
+
+def _pack_bytes(sequence):
+    _pack_entry = _item("head", sequence)
+    _pack_digits = ""
+    while _pack_entry > 0 and _reason == "":
+        _pack_value = _item("entry_value", _pack_entry)
+        _integer(_pack_value)
+        if _result == 0:
+            _arg_failure("bytes iterable must contain integers")
+        elif _item("a", _pack_value) < 0 or _item("a", _pack_value) > 255:
+            _raise_error("ValueError", "byte must be in range(0, 256)")
+        else:
+            _byte_digits(_item("a", _pack_value))
+            _pack_digits = _join(_pack_digits, _result)
+            _pack_entry = _item("entry_next", _pack_entry)
+    if _reason == "":
+        _allocate("bytes", _pack_digits, 0, _item("size", sequence), 0)
+        _push(_result)
+
+
+def _repeat_bytes(value, times):
+    _integer(times)
+    if _result == 0:
+        _arg_failure("bytes repetition expects an integer")
+    else:
+        _byte_count = _item("a", times) + 0
+        _byte_size = _item("c", value)
+        if _byte_count <= 0 or _byte_size == 0:
+            _allocate("bytes", "", 0, 0, 0)
+        elif _byte_count * _byte_size > 178956970:
+            _raise_error("OverflowError", "bytes repetition exceeds Scratch string capacity")
+        else:
+            _byte_repeat = _item("a", value)
+            _byte_remaining = _byte_count
+            _byte_output = ""
+            while _byte_remaining > 0:
+                if _byte_remaining % 2 == 1:
+                    _byte_output = _join(_byte_output, _byte_repeat)
+                _byte_remaining = _math("floor", _byte_remaining / 2)
+                if _byte_remaining > 0:
+                    _byte_repeat = _join(_byte_repeat, _byte_repeat)
+            _allocate("bytes", _byte_output, 0, _byte_count * _byte_size, 0)

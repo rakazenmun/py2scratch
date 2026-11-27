@@ -1,0 +1,200 @@
+def _random_native(operation, positional):
+    if operation == "random.entropy_word" and positional == 0:
+        _box_number("int", _random_integer(0, 4294967295))
+        _push(_result)
+    elif positional == 1:
+        _argument(1)
+        if operation == "random.seed_words":
+            _mt_seed(_result)
+        elif operation == "random.next_word":
+            _mt_next(_result)
+        elif operation == "random.get_state":
+            _mt_getstate(_result)
+        elif operation == "random.set_state":
+            _mt_setstate(_result)
+    else:
+        _arg_failure("incorrect random operation arguments")
+
+
+def _mt_bits(left, right, operation):
+    _mt_a = left
+    _mt_b = right
+    _mt_bits_value = 0
+    _mt_bit_weight = 1
+    while _mt_a > 0 or _mt_b > 0:
+        _mt_table_index = (_mt_a % 16) * 16 + _mt_b % 16 + 1
+        if operation == "^":
+            _mt_bits_value += _item("mt_xor", _mt_table_index) * _mt_bit_weight
+        else:
+            _mt_bits_value += _item("mt_and", _mt_table_index) * _mt_bit_weight
+        _mt_a = _math("floor", _mt_a / 16)
+        _mt_b = _math("floor", _mt_b / 16)
+        _mt_bit_weight *= 16
+    _result = _mt_bits_value
+
+
+def _mt_multiply(a, b):
+    _mt_a_low = a % 65536
+    _mt_b_low = b % 65536
+    _mt_cross = _math("floor", a / 65536) * _mt_b_low + _math("floor", b / 65536) * _mt_a_low
+    _result = (_mt_a_low * _mt_b_low + (_mt_cross % 65536) * 65536) % 4294967296
+
+
+def _mt_init_words():
+    _clear("mt_work")
+    _mt_previous = 19650218
+    _append("mt_work", _mt_previous)
+    _mt_index = 1
+    while _mt_index < 624:
+        _mt_bits(_mt_previous, _math("floor", _mt_previous / 1073741824), "^")
+        _mt_multiply(_result, 1812433253)
+        _mt_previous = (_result + _mt_index) % 4294967296
+        _append("mt_work", _mt_previous)
+        _mt_index += 1
+
+
+def _mt_seed(key):
+    _mt_init_words()
+    _mt_i = 1
+    _mt_key_position = 0
+    _mt_key_entry = _item("head", key)
+    _mt_key_size = _item("size", key)
+    _mt_rounds = 624
+    if _mt_key_size > 624:
+        _mt_rounds = _mt_key_size
+    while _mt_rounds > 0:
+        _mt_previous = _item("mt_work", _mt_i)
+        _mt_bits(_mt_previous, _math("floor", _mt_previous / 1073741824), "^")
+        _mt_multiply(_result, 1664525)
+        _mt_bits(_item("mt_work", _mt_i + 1), _result, "^")
+        _replace("mt_work", _mt_i + 1, (_result + _item("a", _item("entry_value", _mt_key_entry)) + _mt_key_position) % 4294967296)
+        _mt_next_init_index()
+        _mt_key_position += 1
+        _mt_key_entry = _item("entry_next", _mt_key_entry)
+        if _mt_key_entry == 0:
+            _mt_key_entry = _item("head", key)
+            _mt_key_position = 0
+        _mt_rounds -= 1
+    _mt_rounds = 623
+    while _mt_rounds > 0:
+        _mt_previous = _item("mt_work", _mt_i)
+        _mt_bits(_mt_previous, _math("floor", _mt_previous / 1073741824), "^")
+        _mt_multiply(_result, 1566083941)
+        _mt_bits(_item("mt_work", _mt_i + 1), _result, "^")
+        _replace("mt_work", _mt_i + 1, (_result - _mt_i) % 4294967296)
+        _mt_next_init_index()
+        _mt_rounds -= 1
+    _replace("mt_work", 1, 2147483648)
+    _mt_pack_work()
+    _allocate("mt_state", _result, 624, 0, 0)
+    _push(_result)
+
+
+def _mt_next_init_index():
+    _mt_i += 1
+    if _mt_i >= 624:
+        _replace("mt_work", 1, _item("mt_work", 624))
+        _mt_i = 1
+
+
+def _mt_pack_work():
+    _mt_packed = ""
+    _mt_pack_index = 1
+    while _mt_pack_index <= 624:
+        _mt_pack_word(_item("mt_work", _mt_pack_index))
+        _mt_packed = _join(_mt_packed, _result)
+        _mt_pack_index += 1
+    _result = _mt_packed
+
+
+def _mt_pack_word(word):
+    _mt_digits = _join("", word)
+    _mt_pad_count = 10 - _text_size(_mt_digits)
+    _decimal_part("0000000000", 1, _mt_pad_count)
+    _result = _join(_result, _mt_digits)
+
+
+def _mt_word_at(state, index):
+    _decimal_part(_item("a", state), index * 10 + 1, 10)
+    _result += 0
+
+
+def _mt_twist(state):
+    _clear("mt_work")
+    _mt_twist_position = 0
+    while _mt_twist_position < 624:
+        _mt_word_at(state, _mt_twist_position)
+        _append("mt_work", _result)
+        _mt_twist_position += 1
+    _mt_twist_position = 0
+    while _mt_twist_position < 624:
+        _mt_joined = (_item("mt_work", _mt_twist_position + 1) - _item("mt_work", _mt_twist_position + 1) % 2147483648) + _item("mt_work", (_mt_twist_position + 1) % 624 + 1) % 2147483648
+        _mt_bits(_item("mt_work", (_mt_twist_position + 397) % 624 + 1), _math("floor", _mt_joined / 2), "^")
+        if _mt_joined % 2 == 1:
+            _mt_bits(_result, 2567483615, "^")
+        _replace("mt_work", _mt_twist_position + 1, _result)
+        _mt_twist_position += 1
+    _mt_pack_work()
+    _replace("a", state, _result)
+    _replace("b", state, 0)
+
+
+def _mt_next(state):
+    if _item("b", state) >= 624:
+        _mt_twist(state)
+    _mt_word_at(state, _item("b", state))
+    _replace("b", state, _item("b", state) + 1)
+    _mt_bits(_result, _math("floor", _result / 2048), "^")
+    _mt_output = _result
+    _mt_bits((_mt_output * 128) % 4294967296, 2636928640, "&")
+    _mt_bits(_mt_output, _result, "^")
+    _mt_output = _result
+    _mt_bits((_mt_output * 32768) % 4294967296, 4022730752, "&")
+    _mt_bits(_mt_output, _result, "^")
+    _mt_bits(_result, _math("floor", _result / 262144), "^")
+    _box_number("int", _result)
+    _push(_result)
+
+
+def _mt_getstate(state):
+    _allocate("tuple", 0, 0, 0, 0)
+    _mt_state_result = _result
+    _mt_get_index = 0
+    while _mt_get_index < 624:
+        _mt_word_at(state, _mt_get_index)
+        _box_number("int", _result)
+        _append_entry(_mt_state_result, 0, _result)
+        _mt_get_index += 1
+    _box_number("int", _item("b", state))
+    _append_entry(_mt_state_result, 0, _result)
+    _push(_mt_state_result)
+
+
+def _mt_setstate(values):
+    _mt_state_size = _item("size", values)
+    if _item("kind", values) != "tuple" or _mt_state_size != 625:
+        _raise_error("ValueError", "random state must contain 624 words and an index")
+    else:
+        _mt_set_entry = _item("head", values)
+        _mt_set_count = 0
+        _mt_set_encoded = ""
+        while _mt_set_count < 624 and _reason == "":
+            _mt_set_value = _item("entry_value", _mt_set_entry)
+            _integer(_mt_set_value)
+            if _result == 0:
+                _arg_failure("random state words must be integers")
+            elif _item("a", _mt_set_value) < 0 or _item("a", _mt_set_value) > 4294967295:
+                _raise_error("OverflowError", "random state word out of range")
+            else:
+                _mt_pack_word(_item("a", _mt_set_value))
+                _mt_set_encoded = _join(_mt_set_encoded, _result)
+                _mt_set_entry = _item("entry_next", _mt_set_entry)
+                _mt_set_count += 1
+        if _reason == "":
+            _mt_set_value = _item("entry_value", _mt_set_entry)
+            _integer(_mt_set_value)
+            if _result == 0 or (_item("a", _mt_set_value) < 0 or _item("a", _mt_set_value) > 624):
+                _raise_error("ValueError", "invalid random state index")
+            else:
+                _allocate("mt_state", _mt_set_encoded, _item("a", _mt_set_value), 0, 0)
+                _push(_result)

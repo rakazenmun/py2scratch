@@ -1,0 +1,898 @@
+def _class_member(class_id, name):
+    _class_member_after(class_id, name, 0)
+
+
+def _class_member_after(class_id, name, previous):
+    _member_cursor = _item("head", _item("class_mro", class_id))
+    if previous > 0:
+        while _member_cursor > 0 and _item("entry_value", _member_cursor) != previous:
+            _member_cursor = _item("entry_next", _member_cursor)
+        _member_cursor = _item("entry_next", _member_cursor)
+    _result = 0
+    while _member_cursor > 0 and _result == 0:
+        _member_owner = _item("entry_value", _member_cursor)
+        _raw_get(_member_owner, name)
+        _member_cursor = _item("entry_next", _member_cursor)
+
+
+def _bind_member(member, receiver, owner):
+    if _item("kind", member) == "function":
+        _allocate("method", member, receiver, owner, 0)
+    elif _item("kind", member) == "staticmethod":
+        _result = _item("a", member)
+    elif _item("kind", member) == "classmethod":
+        if _item("kind", receiver) == "class":
+            _allocate("method", _item("a", member), receiver, owner, 0)
+        else:
+            _scalar_enum_class(receiver)
+            if _result == 0:
+                _result = _item("a", receiver)
+            _allocate("method", _item("a", member), _result, owner, 0)
+    elif _item("kind", member) == "property" and (_item("kind", receiver) == "instance" or _item("kind", receiver) == "tuple" or ((_item("kind", receiver) == "int" or _item("kind", receiver) == "str") and _item("defining_class", receiver) > 0)):
+        _allocate("property_getter", _item("a", member), receiver, 0, 0)
+    elif _item("kind", member) == "instance":
+        _descriptor_binding(member, receiver)
+    else:
+        _result = member
+
+
+def _get_attribute(owner, name):
+    _lookup_attribute(owner, name)
+    if _result == 0 and _reason == "":
+        _raise_error("AttributeError", _join("object has no attribute ", _item("symbol_names", name)))
+
+
+def _lookup_attribute(owner, name):
+    _attribute_kind = _item("kind", owner)
+    if name == _sym_class_attr:
+        _type_handle(owner)
+    elif _attribute_kind == "module" or _attribute_kind == "function":
+        _raw_get(owner, name)
+        if _result == 0 and _attribute_kind == "function" and name == _sym_name:
+            _symbol_handle(_item("function_name_symbols", _item("a", owner)))
+        elif _result == 0 and _attribute_kind == "function" and name == _sym_qualname:
+            _region_qualname(_item("a", owner))
+        elif _result == 0 and _attribute_kind == "function" and name == _sym_module_attr:
+            _region_module_name(_item("a", owner))
+        elif _result == 0 and _attribute_kind == "function" and name == _sym_annotations:
+            _allocate("dict", 0, 0, 0, 0)
+            _attribute_annotations = _result
+            _raw_put(owner, name, _result)
+            _result = _attribute_annotations
+    elif _attribute_kind == "method":
+        if name == _sym_func_attr:
+            _result = _item("a", owner)
+        elif name == _sym_self_attr:
+            _result = _item("b", owner)
+        else:
+            _lookup_attribute(_item("a", owner), name)
+    elif _attribute_kind == "class" or _attribute_kind == "exception_type":
+        if name == _sym_mro or name == _sym_bases:
+            _class_sequence(owner, name)
+        elif name == _sym_qualname or name == _sym_module_attr:
+            _raw_get(owner, name)
+            if _result == 0:
+                _attribute_region = _item("defining_class", owner)
+                if _attribute_region > 0:
+                    if name == _sym_qualname:
+                        _region_qualname(_attribute_region)
+                    else:
+                        _region_module_name(_attribute_region)
+                elif name == _sym_qualname:
+                    _symbol_handle(_item("b", owner))
+                else:
+                    _result = _item("constant_handles", _qual_builtins)
+        elif name == _sym_annotations:
+            _raw_get(owner, name)
+            if _result == 0:
+                _allocate("dict", 0, 0, 0, 0)
+                _attribute_annotations = _result
+                _raw_put(owner, name, _result)
+                _result = _attribute_annotations
+        else:
+            _class_member(owner, name)
+            if _result == 0 and name == _sym_class_name:
+                _symbol_handle(_item("b", owner))
+            elif _result > 0 and (_item("kind", _result) == "classmethod" or _item("kind", _result) == "staticmethod" or _item("kind", _result) == "instance"):
+                _bind_member(_result, owner, _member_owner)
+    elif _attribute_kind == "tuple" and _item("a", owner) > 0:
+        _namedtuple_attribute(owner, name)
+    elif _attribute_kind == "instance" or _attribute_kind == "exception":
+        _class_member(_item("a", owner), name)
+        _attribute_member = _result
+        _attribute_declaring = _member_owner
+        _data_descriptor(_attribute_member)
+        if _result == 1:
+            _bind_member(_attribute_member, owner, _attribute_declaring)
+        else:
+            _raw_get(owner, name)
+            if _result == 0 and _attribute_member > 0:
+                _bind_member(_attribute_member, owner, _attribute_declaring)
+        if _result == 0 and (_attribute_kind == "exception" and name == _sym_value):
+            _subclass(_item("a", owner), _item("exception_types", _find("exception_names", "StopIteration")))
+            if _result == 1:
+                _result = 1
+        elif _result == 0 and _attribute_kind == "exception" and name == _sym_args:
+            _exception_arguments(owner)
+        elif _result == 0 and _attribute_kind == "exception" and name == _sym_exit_code:
+            _subclass(_item("a", owner), _item("exception_types", _find("exception_names", "SystemExit")))
+            if _result == 1:
+                _result = 1
+            else:
+                _result = 0
+        if _result == 0:
+            _class_member(_item("a", owner), _sym_getattr_hook)
+            if _result > 0:
+                _bind_member(_result, owner, _member_owner)
+                _fallback_bound = _result
+                _symbol_handle(name)
+                _allocate("fallback_getter", _fallback_bound, _result, 0, 0)
+    elif (_attribute_kind == "int" or _attribute_kind == "str") and _item("defining_class", owner) > 0:
+        _raw_get(owner, name)
+        if _result == 0:
+            _class_member(_item("defining_class", owner), name)
+            if _result > 0:
+                _bind_member(_result, owner, _member_owner)
+            else:
+                _lookup_native_attribute(owner, name, _attribute_kind)
+    elif _attribute_kind == "property":
+        _property_attribute(owner, name)
+    elif _attribute_kind == "slice":
+        if name == _sym_slice_start:
+            _result = _item("a", owner)
+        elif name == _sym_slice_stop:
+            _result = _item("b", owner)
+        elif name == _sym_slice_step:
+            _result = _item("c", owner)
+        else:
+            _lookup_native_attribute(owner, name, _attribute_kind)
+    elif _attribute_kind == "super":
+        _super_receiver = _item("b", owner)
+        _super_receiver_class = _super_receiver
+        if _item("kind", _super_receiver) == "instance" or _item("kind", _super_receiver) == "exception":
+            _super_receiver_class = _item("a", _super_receiver)
+        _class_member_after(_super_receiver_class, name, _item("a", owner))
+        if _result > 0:
+            _bind_member(_result, _item("b", owner), _member_owner)
+    else:
+        _lookup_native_attribute(owner, name, _attribute_kind)
+
+
+def _lookup_native_attribute(owner, name, kind):
+    _native_key = _join(kind, _join(":", _item("symbol_names", name)))
+    if kind == "native":
+        _native_key = _join("native:", _join(_item("a", owner), _join(".", _item("symbol_names", name))))
+    _native_index = _find("native_method_keys", _native_key)
+    _result = 0
+    if _native_index > 0:
+        _allocate("native_method", _item("native_method_values", _native_index), owner, 0, 0)
+    else:
+        _python_method_index = _find("python_method_keys", _native_key)
+        if _python_method_index > 0:
+            _raw_get(_builtins, _item("python_method_symbols", _python_method_index))
+            if kind != "native":
+                _allocate("method", _result, owner, 0, 0)
+        elif kind == "native" and name == _sym_class_name and _find("native_type_names", _item("a", owner)) > 0:
+            _symbol_handle(_find("symbol_names", _item("a", owner)))
+
+
+def _push_attribute(value):
+    if _item("kind", value) == "property_getter":
+        if _item("a", value) <= 1:
+            _raise_error("AttributeError", "property has no getter")
+        else:
+            _call_one_arg(_item("a", value), _item("b", value), "normal")
+    elif _item("kind", value) == "descriptor_getter":
+        _descriptor_get(value)
+    elif _item("kind", value) == "fallback_getter":
+        _call_one_arg(_item("a", value), _item("b", value), "normal")
+    else:
+        _push(value)
+
+
+def _class_sequence(owner, name):
+    if name == _sym_mro:
+        _class_sequence_source = _item("class_mro", owner)
+    else:
+        _class_sequence_source = _item("c", owner)
+    _allocate("tuple", 0, 0, 0, 0)
+    _class_sequence_result = _result
+    if _class_sequence_source > 0:
+        _copy_entries(_class_sequence_result, _class_sequence_source)
+    elif name == _sym_bases and _item("a", owner) > 0:
+        _append_entry(_class_sequence_result, 0, _item("a", owner))
+    _result = _class_sequence_result
+
+
+def _get_special(owner, name):
+    if _item("kind", owner) == "instance" or _item("kind", owner) == "exception":
+        _class_member(_item("a", owner), name)
+        if _result > 0:
+            _bind_member(_result, owner, _member_owner)
+        else:
+            _raise_error("TypeError", "object does not implement the context manager protocol")
+    else:
+        _raise_error("TypeError", "object does not implement the context manager protocol")
+
+
+def _set_attribute(owner, name, value, result):
+    _attribute_set_kind = _item("kind", owner)
+    if _attribute_set_kind == "instance" or _attribute_set_kind == "exception":
+        _class_member(_item("a", owner), name)
+        _attribute_set_member = _result
+        _data_descriptor(_attribute_set_member)
+        if _result == 1:
+            _descriptor_write(_attribute_set_member, owner, value, result)
+        else:
+            _raw_put(owner, name, value)
+            if result == 1:
+                _push(1)
+    elif _attribute_set_kind == "module" or _attribute_set_kind == "class" or _attribute_set_kind == "function":
+        _raw_put(owner, name, value)
+        if result == 1:
+            _push(1)
+    else:
+        _raise_error("AttributeError", "object has no writable attributes")
+
+
+def _del_attribute(owner, name, result):
+    _delete_descriptor_member = 0
+    if _item("kind", owner) == "instance" or _item("kind", owner) == "exception":
+        _class_member(_item("a", owner), name)
+        _delete_descriptor_member = _result
+    _data_descriptor(_delete_descriptor_member)
+    if _result == 1:
+        _descriptor_remove(_delete_descriptor_member, owner, result)
+    else:
+        _raw_find(owner, name)
+        if _result == 0:
+            _raise_error("AttributeError", _join("object has no attribute ", _item("symbol_names", name)))
+        else:
+            _remove_entry(owner, _result)
+            if result == 1:
+                _push(1)
+
+
+def _load_module(module_id):
+    _loaded = _item("loaded_modules", module_id)
+    if _loaded > 0:
+        _push(_loaded)
+    else:
+        _allocate("module", module_id, 0, 0, 0)
+        _loaded = _result
+        _replace("loaded_modules", module_id, _loaded)
+        _raw_put(_loaded, _sym_name, _item("constant_handles", _item("module_name_constants", module_id)))
+        _raw_put(_loaded, _sym_package, _item("constant_handles", _item("module_package_constants", module_id)))
+        _new_frame(_loaded, _loaded, _item("module_entries", module_id), "module", _loaded)
+        _frame = _result
+
+
+def _import_member(module, name, possible_module):
+    _raw_get(module, name)
+    if _result > 0:
+        _push(_result)
+    elif possible_module > 0:
+        _load_module(possible_module)
+    else:
+        _raise_error("ImportError", _join("cannot import name ", _item("symbol_names", name)))
+
+
+def _attach_submodule(module):
+    _attachment_id = _item("a", module)
+    _attachment_parent = _item("module_parents", _attachment_id)
+    if _attachment_parent > 0:
+        _raw_put(_item("loaded_modules", _attachment_parent), _item("module_children", _attachment_id), module)
+
+
+def _build_class(region, name, bases):
+    _class_lexical = _item("frame_env", _frame)
+    if _item("kind", _class_lexical) == "class":
+        _class_lexical = _item("d", _class_lexical)
+    if _item("size", bases) == 0:
+        _append_entry(bases, 0, _object)
+    _allocate("class", _item("entry_value", _item("head", bases)), name, bases, _class_lexical)
+    _building_class = _result
+    _replace("defining_class", _building_class, region)
+    _build_mro(_building_class, bases)
+    if _reason == "":
+        _new_frame(_building_class, _item("frame_global", _frame), _item("function_entries", region), "class", _building_class)
+        _frame = _result
+
+
+def _builtin_mro(class_id, base):
+    _allocate("list", 0, 0, 0, 0)
+    _replace("class_mro", class_id, _result)
+    _append_entry(_item("class_mro", class_id), 0, class_id)
+    if base > 0:
+        _copy_entries(_item("class_mro", class_id), _item("class_mro", base))
+
+
+def _build_mro(class_id, bases):
+    _allocate("list", 0, 0, 0, 0)
+    _mro_output = _result
+    _replace("class_mro", class_id, _mro_output)
+    _append_entry(_mro_output, 0, class_id)
+    _clear("mro_merge")
+    _clear("mro_bases_seen")
+    _mro_base_entry = _item("head", bases)
+    while _mro_base_entry > 0 and _reason == "":
+        _mro_base = _item("entry_value", _mro_base_entry)
+        if _item("kind", _mro_base) != "class" and _item("kind", _mro_base) != "exception_type":
+            _raise_error("TypeError", "class bases must be user classes or object")
+        elif _find("mro_bases_seen", _mro_base) > 0:
+            _raise_error("TypeError", "duplicate class base")
+        else:
+            _append("mro_bases_seen", _mro_base)
+            _append("mro_merge", _item("head", _item("class_mro", _mro_base)))
+        _mro_base_entry = _item("entry_next", _mro_base_entry)
+    _append("mro_merge", _item("head", bases))
+    _mro_pending = 1
+    while _mro_pending == 1 and _reason == "":
+        _mro_select()
+        if _mro_candidate > 0:
+            _append_entry(_mro_output, 0, _mro_candidate)
+            _mro_advance = 1
+            while _mro_advance <= _length("mro_merge"):
+                _mro_head = _item("mro_merge", _mro_advance)
+                if _mro_head > 0 and _item("entry_value", _mro_head) == _mro_candidate:
+                    _replace("mro_merge", _mro_advance, _item("entry_next", _mro_head))
+                _mro_advance = _mro_advance + 1
+        elif _mro_pending == 1:
+            _raise_error("TypeError", "cannot create a consistent method resolution order")
+
+
+def _mro_select():
+    _mro_candidate = 0
+    _mro_pending = 0
+    _mro_index = 1
+    while _mro_index <= _length("mro_merge") and _mro_candidate == 0:
+        _mro_entry = _item("mro_merge", _mro_index)
+        if _mro_entry > 0:
+            _mro_pending = 1
+            _mro_candidate = _item("entry_value", _mro_entry)
+            _mro_other = 1
+            while _mro_other <= _length("mro_merge") and _mro_candidate > 0:
+                _mro_tail = _item("entry_next", _item("mro_merge", _mro_other))
+                while _mro_tail > 0 and _mro_candidate > 0:
+                    if _item("entry_value", _mro_tail) == _mro_candidate:
+                        _mro_candidate = 0
+                    _mro_tail = _item("entry_next", _mro_tail)
+                _mro_other = _mro_other + 1
+        _mro_index = _mro_index + 1
+
+
+def _build_function(region, count, name):
+    _allocate("list", 0, 0, 0, 0)
+    _default_list = _result
+    _default_left = count
+    while _default_left > 0:
+        _stack_pop()
+        _append_entry(_default_list, 0, _result)
+        _default_left = _default_left - 1
+    _function_lexical = _item("frame_env", _frame)
+    _defined_in = _item("frame_class", _frame)
+    if _item("kind", _function_lexical) == "class":
+        _defined_in = _function_lexical
+        _function_lexical = _item("d", _function_lexical)
+    _allocate("function", region, _function_lexical, _item("frame_global", _frame), _default_list)
+    _replace("defining_class", _result, _defined_in)
+    _push(_result)
+
+
+def _call_from_stack(positional, keywords, keyword_offset):
+    _clear("call_arguments")
+    _clear("call_keyword_handles")
+    _argument_left = 0
+    while _argument_left < keywords:
+        _append("call_keyword_handles", _item("constant_handles", _item("symbol_constants", _item("call_keywords", keyword_offset + _argument_left))))
+        _argument_left = _argument_left + 1
+    _argument_left = positional + keywords
+    while _argument_left > 0:
+        _stack_pop()
+        _append("call_arguments", _result)
+        _argument_left = _argument_left - 1
+    _stack_pop()
+    _invoke(_result, positional, keywords, keyword_offset, "normal", 0, 0)
+
+
+def _call_packed(callable, positional, keywords):
+    _clear("call_arguments")
+    _clear("call_keyword_handles")
+    _packed_entry = _item("head", keywords)
+    while _packed_entry > 0:
+        _append("call_keyword_handles", _item("entry_key", _packed_entry))
+        _packed_entry = _item("entry_next", _packed_entry)
+    _packed_entry = _item("tail", keywords)
+    while _packed_entry > 0:
+        _append("call_arguments", _item("entry_value", _packed_entry))
+        _packed_entry = _item("entry_prev", _packed_entry)
+    _packed_entry = _item("tail", positional)
+    while _packed_entry > 0:
+        _append("call_arguments", _item("entry_value", _packed_entry))
+        _packed_entry = _item("entry_prev", _packed_entry)
+    _invoke(callable, _item("size", positional), _item("size", keywords), 0, "normal", 0, 0)
+
+
+def _put_keyword(keywords, key, value):
+    if _item("kind", key) != "str":
+        _arg_failure("keyword names must be strings")
+    else:
+        _map_find(keywords, key)
+        if _result > 0:
+            _arg_failure(_join("duplicate keyword ", _item("a", key)))
+        else:
+            _append_entry(keywords, key, value)
+
+
+def _merge_keywords(target, source):
+    if _item("kind", source) != "dict":
+        _arg_failure("keyword unpacking requires a dictionary")
+    else:
+        _merge_entry = _item("head", source)
+        while _merge_entry > 0 and _reason == "":
+            _put_keyword(target, _item("entry_key", _merge_entry), _item("entry_value", _merge_entry))
+            _merge_entry = _item("entry_next", _merge_entry)
+
+
+def _invoke(callable, positional, keywords, keyword_offset, return_mode, associated, method_class):
+    _invoke_kind = _item("kind", callable)
+    if _invoke_kind == "method":
+        _append("call_arguments", _item("b", callable))
+        _invoke(_item("a", callable), positional + 1, keywords, keyword_offset, return_mode, associated, _item("c", callable))
+    elif _invoke_kind == "staticmethod":
+        _invoke(_item("a", callable), positional, keywords, keyword_offset, return_mode, associated, 0)
+    elif _invoke_kind == "function":
+        _start_function(callable, positional, keywords, keyword_offset, return_mode, associated, method_class)
+    elif _invoke_kind == "class":
+        _class_member(callable, _sym_namedtuple_class)
+        if _result == 3:
+            _make_namedtuple_instance(callable, positional, keywords)
+        elif callable == _object:
+            if positional + keywords == 0:
+                _allocate("instance", callable, 0, 0, 0)
+                _push(_result)
+            else:
+                _raise_error("TypeError", "object takes no arguments")
+        else:
+            _raw_get(callable, _sym_factory_call)
+            if _result > 0:
+                _invoke(_result, positional, keywords, keyword_offset, return_mode, associated, 0)
+            else:
+                _class_member(callable, _sym_enum_call)
+                if _result > 0:
+                    _bind_member(_result, callable, _member_owner)
+                    _invoke(_result, positional, keywords, keyword_offset, return_mode, associated, 0)
+                else:
+                    _make_instance(callable, positional, keywords, keyword_offset)
+    elif _invoke_kind == "exception_type":
+            _make_exception(callable, positional, keywords, keyword_offset)
+    elif _invoke_kind == "native" or _invoke_kind == "native_method":
+        _invoke_native(_item("a", callable), _item("b", callable), positional, keywords, keyword_offset)
+    elif _invoke_kind == "instance":
+        _lookup_special(callable, _sym_call)
+        if _result > 0:
+            _invoke(_result, positional, keywords, keyword_offset, return_mode, associated, 0)
+        else:
+            _arg_failure("value is not callable")
+    else:
+        _raise_error("TypeError", "value is not callable")
+
+
+def _argument(index):
+    _result = _item("call_arguments", _length("call_arguments") - index + 1)
+
+
+def _arg_failure(message):
+    _raise_error("TypeError", message)
+
+
+def _start_function(callable, positional, keywords, keyword_offset, return_mode, associated, method_class):
+    _call_region = _item("a", callable)
+    _call_args = _item("function_counts", _call_region)
+    _call_pos = _item("function_positional", _call_region)
+    _call_pos_only = _item("function_posonly", _call_region)
+    _call_arg_offset = _item("function_offsets", _call_region)
+    _call_vararg = _item("function_varargs", _call_region)
+    _call_varkw = _item("function_varkw", _call_region)
+    if _item("frame_depth", _frame) >= _recursion_limit and _item("function_generator", _call_region) == 0:
+        _raise_error("RecursionError", "maximum recursion depth exceeded")
+    elif positional > _call_pos and _call_vararg == 0:
+        _arg_failure("too many positional arguments")
+    else:
+        _allocate("env", 0, 0, 0, _item("b", callable))
+        _call_env = _result
+        _call_index = 1
+        while _call_index <= positional and _call_index <= _call_pos:
+            _argument(_call_index)
+            _raw_put(_call_env, _item("param_names", _call_arg_offset + _call_index - 1), _result)
+            _call_index = _call_index + 1
+        if _call_vararg > 0:
+            _allocate("tuple", 0, 0, 0, 0)
+            _call_extra = _result
+            while _call_index <= positional:
+                _argument(_call_index)
+                _append_entry(_call_extra, 0, _result)
+                _call_index = _call_index + 1
+            _raw_put(_call_env, _call_vararg, _call_extra)
+        if _call_varkw > 0:
+            _allocate("dict", 0, 0, 0, 0)
+            _call_extra_kw = _result
+            _raw_put(_call_env, _call_varkw, _call_extra_kw)
+        _call_index = 1
+        while _call_index <= keywords and _reason == "":
+            _call_key_object = _item("call_keyword_handles", _call_index)
+            _call_key = _find("symbol_codes", _item("b", _call_key_object))
+            _call_match = 0
+            _call_scan = _call_pos_only + 1
+            while _call_scan <= _call_args and _call_match == 0:
+                if _item("param_names", _call_arg_offset + _call_scan - 1) == _call_key:
+                    _call_match = 1
+                else:
+                    _call_scan = _call_scan + 1
+            if _call_match == 0:
+                if _call_varkw > 0:
+                    _argument(positional + _call_index)
+                    _put_keyword(_call_extra_kw, _call_key_object, _result)
+                else:
+                    _arg_failure(_join("unexpected keyword ", _item("a", _call_key_object)))
+            else:
+                _raw_get(_call_env, _call_key)
+                if _result > 0:
+                    _arg_failure(_join("multiple values for ", _item("symbol_names", _call_key)))
+                else:
+                    _argument(positional + _call_index)
+                    _raw_put(_call_env, _call_key, _result)
+            _call_index = _call_index + 1
+        _call_index = 1
+        while _call_index <= _call_args and _reason == "":
+            _call_param = _item("param_names", _call_arg_offset + _call_index - 1)
+            _raw_get(_call_env, _call_param)
+            if _result == 0:
+                _call_default = _item("param_defaults", _call_arg_offset + _call_index - 1)
+                if _call_default == 0:
+                    _arg_failure(_join("missing required argument ", _item("symbol_names", _call_param)))
+                else:
+                    _entry_at(_item("d", callable), _call_default - 1)
+                    _raw_put(_call_env, _call_param, _item("entry_value", _result))
+            _call_index = _call_index + 1
+        if _reason == "":
+            _new_frame(_call_env, _item("c", callable), _item("function_entries", _call_region), return_mode, associated)
+            _call_frame = _result
+            _call_owner = _item("defining_class", callable)
+            _replace("frame_class", _call_frame, _call_owner)
+            if _call_owner > 0 and _call_args > 0:
+                _raw_get(_call_env, _item("param_names", _call_arg_offset))
+                _replace("frame_self", _call_frame, _result)
+            if _item("function_generator", _call_region) == 1:
+                if return_mode == "init":
+                    _arg_failure("initializer cannot be a generator")
+                else:
+                    _allocate("generator", _call_frame, "new", 0, 0)
+                    _replace("frame_mode", _call_frame, "generator")
+                    _replace("frame_parent", _call_frame, 0)
+                    _replace("frame_associated", _call_frame, _result)
+                    _push(_result)
+            else:
+                _frame = _call_frame
+
+
+def _make_instance(class_id, positional, keywords, keyword_offset):
+    _is_exception_type(class_id)
+    if _result == 1:
+        _make_exception(class_id, positional, keywords, keyword_offset)
+    else:
+        _allocate("instance", class_id, 0, 0, 0)
+        _instance = _result
+        _class_member(class_id, _sym_init)
+        if _result > 0:
+            _bind_member(_result, _instance, _member_owner)
+            _invoke(_result, positional, keywords, keyword_offset, "init", _instance, 0)
+        elif positional + keywords > 0:
+            _arg_failure("class without an initializer takes no arguments")
+        else:
+            _push(_instance)
+
+
+def _make_exception(class_id, positional, keywords, keyword_offset):
+    _class_member(class_id, _sym_init)
+    _exception_initializer = _result
+    _exception_initializer_class = _member_owner
+    if keywords > 0 and _exception_initializer == 0:
+        _arg_failure("exception accepts no keywords")
+    else:
+        _allocate("tuple", 0, 0, 0, 0)
+        _exception_arg_tuple = _result
+        _exception_arg_index = 1
+        while _exception_arg_index <= positional:
+            _argument(_exception_arg_index)
+            _append_entry(_exception_arg_tuple, 0, _result)
+            _exception_arg_index += 1
+        _exception_message = ""
+        _exception_value = 1
+        if positional == 1:
+            _argument(1)
+            _exception_value = _result
+            _format(_result, 0)
+            _exception_message = _formatted
+        elif positional > 1:
+            _argument(1)
+            _exception_value = _result
+            _format(_exception_arg_tuple, 0)
+            _exception_message = _formatted
+        _allocate("exception", class_id, _exception_message, _exception_arg_tuple, 0)
+        _exception_object = _result
+        _subclass(class_id, _item("exception_types", _find("exception_names", "StopIteration")))
+        if _result == 1:
+            _raw_put(_exception_object, _sym_value, _exception_value)
+        _subclass(class_id, _item("exception_types", _find("exception_names", "SystemExit")))
+        if _result == 1:
+            if positional > 1:
+                _exception_value = _exception_arg_tuple
+            _raw_put(_exception_object, _sym_exit_code, _exception_value)
+        if _exception_initializer == 0:
+            _push(_exception_object)
+        else:
+            _bind_member(_exception_initializer, _exception_object, _exception_initializer_class)
+            _invoke(_result, positional, keywords, keyword_offset, "init", _exception_object, 0)
+
+
+def _exception_arguments(value):
+    _result = _item("c", value)
+    if _result == 0:
+        _allocate("tuple", 0, 0, 0, 0)
+        _exception_fallback_args = _result
+        if _item("b", value) != "":
+            _digit_string(_item("b", value))
+            if _reason == "":
+                _append_entry(_exception_fallback_args, 0, _result)
+        _result = _exception_fallback_args
+
+
+def _finish_return(value):
+    _return_mode = _item("frame_mode", _frame)
+    _return_assoc = _item("frame_associated", _frame)
+    _return_from = _frame
+    _trim(0)
+    _frame = _item("frame_parent", _frame)
+    _reason = ""
+    if _return_mode == "bootstrap":
+        _load_module(1)
+    elif _return_mode == "generator":
+        _replace("b", _return_assoc, "done")
+        _replace("frame_parent", _return_from, 0)
+        _generator_exhausted(_item("frame_next_mode", _return_from), _item("frame_next_arg", _return_from), _item("frame_next_default", _return_from), value)
+    elif _frame > 0:
+        if _return_mode == "init":
+            if value == 1:
+                _push(_return_assoc)
+            else:
+                _arg_failure("initializer must return None")
+        elif _return_mode == "module":
+            _attach_submodule(_return_assoc)
+            _push(_return_assoc)
+        elif _return_mode == "class" or _return_mode == "class_finalize":
+            _push(_return_assoc)
+        elif _return_mode == "class_names":
+            _finish_class_hook(_return_assoc)
+        elif _return_mode == "attribute_result":
+            _push(1)
+        elif _return_mode == "discard":
+            _result = 0
+        elif _return_mode == "iter":
+            if _item("kind", value) == "iterator" or _item("kind", value) == "generator":
+                _push(value)
+            else:
+                _lookup_special(value, _sym_next)
+                if _result > 0:
+                    _push(value)
+                else:
+                    _arg_failure("__iter__ must return an iterator")
+        elif _return_mode == "custom_next":
+            if _item("a", _return_assoc) == "delegate":
+                _yield(value)
+            else:
+                _push(value)
+        elif _return_mode == "len":
+            _validate_length(value)
+            if _reason == "":
+                _push(_result)
+        elif _return_mode == "truth_protocol":
+            _protocol_truth_result(value, _return_assoc)
+        elif _return_mode == "contains":
+            _truth_dispatch(value, "bool", 0)
+        elif _return_mode == "not_contains":
+            _truth_dispatch(value, "not", 0)
+        elif _return_mode == "binary_left" or _return_mode == "binary_right" or _return_mode == "inplace":
+            _finish_operator(value, _return_assoc, _return_mode)
+        elif _return_mode == "rich_left" or _return_mode == "rich_right" or _return_mode == "rich_ne":
+            _finish_rich_compare(value, _return_assoc, _return_mode)
+        elif _return_mode == "str" or _return_mode == "int" or _return_mode == "float":
+            if _item("kind", value) != _return_mode:
+                _arg_failure("special method returned the wrong type")
+            else:
+                _push(value)
+        else:
+            _push(value)
+
+
+def _iterator(value):
+    _iterator_kind = _item("kind", value)
+    if _iterator_kind == "generator" or _iterator_kind == "iterator":
+        _result = value
+    elif _iterator_kind == "list" or _iterator_kind == "tuple":
+        _allocate("iterator", value, 0, _item("version", value), _item("head", value))
+    elif (_iterator_kind == "str" or _iterator_kind == "range") or _iterator_kind == "bytes":
+        _allocate("iterator", value, 0, 0, 0)
+    elif _iterator_kind == "dict" or _iterator_kind == "set":
+        _allocate("iterator", value, _item("head", value), _item("version", value), 0)
+    elif _iterator_kind == "view":
+        _view_owner = _item("a", value)
+        _allocate("iterator", _view_owner, _item("head", _view_owner), _item("version", _view_owner), _item("b", value))
+    else:
+        _raise_error("TypeError", "object is not iterable")
+
+
+def _next_plain(iterator):
+    _next_owner = _item("a", iterator)
+    _next_kind = _item("kind", _next_owner)
+    _next_position = _item("b", iterator)
+    _result = 0
+    if _next_kind == "dict" or _next_kind == "set":
+        if _item("c", iterator) != _item("version", _next_owner):
+            _raise_error("RuntimeError", "collection changed during iteration")
+        elif _next_position > 0:
+            _replace("b", iterator, _item("entry_next", _next_position))
+            if _item("d", iterator) == "values":
+                _result = _item("entry_value", _next_position)
+            elif _item("d", iterator) == "items":
+                _allocate("tuple", 0, 0, 0, 0)
+                _next_pair = _result
+                _append_entry(_next_pair, 0, _item("entry_key", _next_position))
+                _append_entry(_next_pair, 0, _item("entry_value", _next_position))
+                _result = _next_pair
+            else:
+                _result = _item("entry_key", _next_position)
+    elif _next_kind == "list" or _next_kind == "tuple":
+        if _next_position < _item("size", _next_owner):
+            _next_entry = _item("d", iterator)
+            if _item("c", iterator) != _item("version", _next_owner):
+                _entry_at(_next_owner, _next_position)
+                _next_entry = _result
+                _replace("c", iterator, _item("version", _next_owner))
+            _replace("b", iterator, _next_position + 1)
+            _replace("d", iterator, _item("entry_next", _next_entry))
+            _result = _item("entry_value", _next_entry)
+        else:
+            _replace("b", iterator, 9007199254740991)
+    else:
+        _size_of(_next_owner)
+        if _next_position < _result:
+            _replace("b", iterator, _next_position + 1)
+            _sequence_at(_next_owner, _next_position)
+        else:
+            _result = 0
+
+
+def _clear_delegate():
+    _replace("frame_delegate", _frame, 0)
+    _stack_pop()
+
+
+def _generator_exhausted(mode, destination, default, value):
+    if mode == "loop":
+        _replace("frame_pc", _frame, destination)
+    elif mode == "delegate":
+        _clear_delegate()
+        _push(value)
+    elif mode == "delegate_close":
+        _clear_delegate()
+        _raise_error("GeneratorExit", "")
+    elif mode == "close":
+        _push(1)
+    elif default > 0:
+        _push(default)
+    else:
+        _raise_error("StopIteration", "")
+        _raw_put(_payload, _sym_value, value)
+
+
+def _next_value(iterator, mode, destination, default):
+    _resume_kind = _item("kind", iterator)
+    if _resume_kind == "iterator":
+        _next_plain(iterator)
+        if _reason == "":
+            if _result == 0:
+                _generator_exhausted(mode, destination, default, 1)
+            elif mode == "delegate":
+                _yield(_result)
+            else:
+                _push(_result)
+    elif _resume_kind == "generator":
+        _resume_generator(iterator, mode, destination, default, 1, 0)
+    else:
+        _lookup_special(iterator, _sym_next)
+        if _result == 0:
+            _raise_error("TypeError", "next requires an iterator")
+        else:
+            _custom_next_method = _result
+            _allocate("next_args", mode, destination, default, 0)
+            _call_no_args(_custom_next_method, "custom_next", _result)
+
+
+def _resume_generator(iterator, mode, destination, default, sent, thrown):
+    _resume_state = _item("b", iterator)
+    if _resume_state == "done":
+        if thrown > 0 and mode != "close" and mode != "delegate_close":
+            _raise_value(thrown)
+        else:
+            _generator_exhausted(mode, destination, default, 1)
+    elif _resume_state == "active":
+        _raise_error("ValueError", "generator already executing")
+    elif _resume_state == "new" and sent != 1:
+        _raise_error("TypeError", "cannot send a non-None value to a just-started generator")
+    elif _resume_state == "new" and (mode == "close" or mode == "delegate_close"):
+        _replace("b", iterator, "done")
+        _generator_exhausted(mode, destination, default, 1)
+    else:
+        _resume_frame = _item("a", iterator)
+        _replace("frame_parent", _resume_frame, _frame)
+        _replace("frame_depth", _resume_frame, _item("frame_depth", _frame) + 1)
+        _replace("frame_next_mode", _resume_frame, mode)
+        _replace("frame_next_arg", _resume_frame, destination)
+        _replace("frame_next_default", _resume_frame, default)
+        _replace("frame_site_line", _resume_frame, _line)
+        if _resume_state == "new":
+            _replace("frame_exception", _resume_frame, _item("frame_exception", _frame))
+        _frame = _resume_frame
+        _replace("b", iterator, "active")
+        if _item("frame_delegate", _frame) > 0:
+            _resume_delegate(_item("frame_delegate", _frame), mode, sent, thrown)
+        elif thrown > 0:
+            _raise_value(thrown)
+        elif _resume_state == "suspended":
+            _push(sent)
+
+
+def _resume_delegate(iterator, mode, sent, thrown):
+    if _item("kind", iterator) == "generator":
+        if mode == "close" or mode == "delegate_close":
+            _resume_generator(iterator, "delegate_close", 0, 0, 1, thrown)
+        else:
+            _resume_generator(iterator, "delegate", 0, 0, sent, thrown)
+    elif thrown > 0:
+        _clear_delegate()
+        _raise_value(thrown)
+    elif sent != 1:
+        _clear_delegate()
+        _raise_error("AttributeError", "delegated iterator has no send method")
+    else:
+        _next_value(iterator, "delegate", 0, 0)
+
+
+def _generator_failed(mode):
+    if mode == "delegate" or mode == "delegate_close":
+        _clear_delegate()
+    _subclass(_item("a", _payload), _item("exception_types", _find("exception_names", "StopIteration")))
+    if _result == 1:
+        _raise_error("RuntimeError", "generator raised StopIteration")
+    elif mode == "close" or mode == "delegate_close":
+        _subclass(_item("a", _payload), _item("exception_types", _find("exception_names", "GeneratorExit")))
+        if _result == 1 and mode == "close":
+            _reason = ""
+            _push(1)
+
+
+def _yield(value):
+    _replace("b", _item("frame_associated", _frame), "suspended")
+    _yield_from = _frame
+    _frame = _item("frame_parent", _frame)
+    _replace("frame_parent", _yield_from, 0)
+    _yield_mode = _item("frame_next_mode", _yield_from)
+    if _yield_mode == "delegate":
+        _yield(value)
+    elif _yield_mode == "close" or _yield_mode == "delegate_close":
+        if _yield_mode == "delegate_close":
+            _clear_delegate()
+        _raise_error("RuntimeError", "generator ignored GeneratorExit")
+    else:
+        _push(value)

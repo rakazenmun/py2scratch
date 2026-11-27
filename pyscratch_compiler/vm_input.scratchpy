@@ -1,0 +1,127 @@
+def _read_input(positional):
+    if positional > 1:
+        _arg_failure("input accepts at most one prompt")
+    else:
+        _input_prompt = ""
+        if positional == 1:
+            _argument(1)
+            _format(_result, 0)
+            _input_prompt = _formatted
+        if _stdin_constant > 0:
+            _write(_input_prompt)
+            _read_embedded("str", 1, -1)
+            if _reason == "":
+                if _item("c", _result) == 0:
+                    _raise_error("EOFError", "EOF when reading a line")
+                else:
+                    _input_line_size = _item("c", _result)
+                    if _letter(_text_size(_item("a", _result)), _item("a", _result)) == "\n":
+                        _input_line_size -= 1
+                        _sequence_slice(_result, 0, _input_line_size, 1)
+                    _push(_result)
+        else:
+            _question()
+            if _reason == "":
+                _push(_result)
+
+
+def _question():
+    _broadcast_input()
+    if _input_failed == 0:
+        _allocate("str", _input_raw, _input_encoded, _input_count, 0)
+    else:
+        _raise_error("UnicodeError", "could not decode a character in the Scratch answer")
+
+
+def _stdin_native(operation, positional):
+    _argument(1)
+    _stdin_size_handle = _result
+    if _stdin_size_handle == 1:
+        _stdin_requested = -1
+    else:
+        _integer(_stdin_size_handle)
+        if _result == 0:
+            _arg_failure("read size must be an integer")
+        else:
+            _stdin_requested = _item("a", _stdin_size_handle) + 0
+    if _reason == "":
+        _stdin_type = "str"
+        if operation == "stdin.buffer.read" or operation == "stdin.buffer.readline":
+            _stdin_type = "bytes"
+        _stdin_single = 0
+        if operation == "stdin.readline" or operation == "stdin.buffer.readline":
+            _stdin_single = 1
+        if _stdin_requested == 0:
+            _allocate(_stdin_type, "", "", 0, 0)
+        elif _stdin_constant > 0:
+            _read_embedded(_stdin_type, _stdin_single, _stdin_requested)
+        elif _stdin_type == "str" and _stdin_single == 1 and _stdin_requested < 0:
+            _input_prompt = ""
+            _question()
+            if _reason == "":
+                _allocate("str", _join(_item("a", _result), "\n"), _join(_item("b", _result), "u0000010"), _item("c", _result) + 1, 0)
+        else:
+            _raise_error("RuntimeError", "this stdin operation requires --stdin-file")
+        if _reason == "":
+            _push(_result)
+
+
+def _read_embedded(kind, line, requested):
+    if _stdin_mode != "" and _stdin_mode != kind:
+        _raise_error("RuntimeError", "text and buffered reads require separate Scratch runs")
+    else:
+        _stdin_mode = kind
+        if kind == "str":
+            _stdin_owner = _item("constant_handles", _stdin_constant)
+        else:
+            _stdin_owner = _item("constant_handles", _stdin_binary_constant)
+        _stdin_total = _item("c", _stdin_owner)
+        _stdin_end = _stdin_total
+        if requested >= 0 and _stdin_cursor + requested < _stdin_total:
+            _stdin_end = _stdin_cursor + requested
+        if line == 1:
+            _stdin_end_scan = _stdin_cursor
+            _stdin_newline = 0
+            while _stdin_end_scan < _stdin_end and _stdin_newline == 0:
+                if kind == "bytes":
+                    _byte_at(_stdin_owner, _stdin_end_scan)
+                    if _result == 10:
+                        _stdin_newline = 1
+                elif _text_size(_item("a", _stdin_owner)) == _stdin_total:
+                    if _letter(_stdin_end_scan + 1, _item("a", _stdin_owner)) == "\n":
+                        _stdin_newline = 1
+                else:
+                    _decimal_part(_item("b", _stdin_owner), _stdin_end_scan * 8 + 1, 8)
+                    if _result == "u0000010":
+                        _stdin_newline = 1
+                _stdin_end_scan += 1
+            _stdin_end = _stdin_end_scan
+        if _stdin_cursor == 0 and _stdin_end == _stdin_total:
+            _result = _stdin_owner
+        else:
+            _sequence_slice(_stdin_owner, _stdin_cursor, _stdin_end, 1)
+        _stdin_cursor = _stdin_end
+
+
+def _codepoint_text(code):
+    _result = "u"
+    _point_digits = _join("", code)
+    _point_pad = 7 - _text_size(_point_digits)
+    while _point_pad > 0:
+        _result = _join(_result, "0")
+        _point_pad -= 1
+    _result = _join(_result, _point_digits)
+
+
+def _codepoint_character(code):
+    _unicode_codes = _item("input_tables", 3)
+    if code < 65536:
+        _unicode_index = code + 1
+        if code > 8:
+            _unicode_index -= 1
+        _result = _letter(_unicode_index, _unicode_codes)
+    else:
+        _unicode_offset = code - 65536
+        _unicode_high = 55296 + _math("floor", _unicode_offset / 1024)
+        _unicode_low = 56320 + _unicode_offset % 1024
+        _result = _join(_letter(_unicode_high, _unicode_codes), _letter(_unicode_low, _unicode_codes))

@@ -1,0 +1,58 @@
+def _answer_to_codepoints():
+    _input_raw = _answer()
+    _input_encoded = ""
+    _input_count = 0
+    _input_failed = 0
+    _character_position = 1
+    while _character_position <= _text_size(_input_raw) and _input_failed == 0:
+        _lookup_unit(_letter(_character_position, _input_raw))
+        _character_number = _result
+        _character_position += 1
+        if (_character_number >= 55296 and _character_number < 56320) and _character_position <= _text_size(_input_raw):
+            _lookup_unit(_letter(_character_position, _input_raw))
+            if _result >= 56320 and _result < 57344:
+                _character_number = 65536 + (_character_number - 55296) * 1024 + (_result - 56320)
+                _character_position += 1
+        _codepoint_text(_character_number)
+        _input_encoded = _join(_input_encoded, _result)
+        _input_count += 1
+
+
+def _lookup_unit(character):
+    _lookup_table = _item("input_tables", 1)
+    _lookup_mapping = _item("input_tables", 2)
+    _lookup_low = 1
+    _lookup_high = _text_size(_lookup_table)
+    _lookup_found = 0
+    while (_lookup_low <= _lookup_high) and _lookup_found == 0:
+        _lookup_mid = _math("floor", (_lookup_low + _lookup_high) / 2)
+        _lookup_current = _letter(_lookup_mid, _lookup_table)
+        if character < _lookup_current:
+            _lookup_high = _lookup_mid - 1
+        elif character > _lookup_current:
+            _lookup_low = _lookup_mid + 1
+        else:
+            _lookup_found = _lookup_mid
+    if _lookup_found == 0:
+        _lookup_case_unit(character)
+    else:
+        _lookup_digit = _lookup_found * 5 - 4
+        _lookup_value = 0
+        while _lookup_digit <= _lookup_found * 5:
+            _lookup_value = _lookup_value * 10 + _letter(_lookup_digit, _lookup_mapping)
+            _lookup_digit += 1
+        if _lookup_value == 99999:
+            _lookup_case_unit(character)
+        else:
+            _result = _lookup_value
+
+
+def _lookup_case_unit(character):
+    _switch_costume("py-character reference")
+    _switch_costume(_join("py-character ", character))
+    _lookup_costume = _costume_index()
+    if _lookup_costume == 1:
+        _input_failed = 1
+        _result = 0
+    else:
+        _result = _item("input_case_codes", _lookup_costume - 1)

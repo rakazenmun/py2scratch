@@ -1,0 +1,686 @@
+def _numeric(value):
+    _number_kind = _item("kind", value)
+    _result = 0
+    if _number_kind == "int" or _number_kind == "float":
+        _result = 1
+    elif _number_kind == "bool":
+        _result = 1
+
+
+def _integer(value):
+    _result = 0
+    if _item("kind", value) == "int" or _item("kind", value) == "bool":
+        _result = 1
+
+
+def _box_number(kind, value):
+    if value - value != 0:
+        _raise_error("OverflowError", "non-finite Scratch number")
+    elif kind == "int" and _math("abs", value) > 9007199254740991:
+        _integral_double_text(value)
+        _decimal_box(_result)
+    else:
+        _allocate(kind, value, 0, 0, 0)
+
+
+def _box_float(value):
+    if value == "NaN":
+        _allocate("float", "NaN", 0, 0, 0)
+    elif value == "Infinity" or value == "-Infinity":
+        _allocate("float", _join("", value), 0, 0, 0)
+    else:
+        _allocate("float", value, 0, 0, 0)
+
+
+def _number_to_double(value):
+    _double_payload = _item("a", value)
+    _result = _double_payload * 1
+    if _item("kind", value) == "float":
+        if _double_payload == "NaN":
+            _result = "NaN"
+    elif _result == "Infinity" or _result == "-Infinity":
+        _raise_error("OverflowError", "integer too large to convert to float")
+
+
+def _boolean(value):
+    if value == 0:
+        _result = 2
+    else:
+        _result = 3
+
+
+def _truth(value):
+    _truth_kind = _item("kind", value)
+    _result = 1
+    if _truth_kind == "none":
+        _result = 0
+    elif _truth_kind == "int" or _truth_kind == "float":
+        if _item("a", value) == 0:
+            _result = 0
+    elif _truth_kind == "bool" or _truth_kind == "range":
+        if _item("a", value) == 0 and _truth_kind == "bool":
+            _result = 0
+        elif _truth_kind == "range" and _item("d", value) == 0:
+            _result = 0
+    elif _truth_kind == "str" or _truth_kind == "bytes":
+        if _item("c", value) == 0:
+            _result = 0
+    elif (_truth_kind == "list" or _truth_kind == "tuple") or (_truth_kind == "dict" or _truth_kind == "set"):
+        if _item("size", value) == 0:
+            _result = 0
+
+
+def _equal(left, right):
+    _equal_depth = _equal_depth + 1
+    _result = 0
+    if left == right:
+        _result = 1
+    elif _equal_depth > 64:
+        _raise_error("RecursionError", "comparison nested too deeply")
+        _result = 0
+    else:
+        _numeric(left)
+        _equal_left_number = _result
+        _numeric(right)
+        if _equal_left_number == 1 and _result == 1:
+            _numeric_order(left, right)
+            if _result == 0:
+                _result = 1
+            else:
+                _result = 0
+        else:
+            _result = 0
+            if _item("kind", left) == _item("kind", right):
+                _equal_kind = _item("kind", left)
+                if _equal_kind == "str":
+                    if _item("b", left) == _item("b", right):
+                        _result = 1
+                elif _equal_kind == "bytes":
+                    if _join("b", _item("a", left)) == _join("b", _item("a", right)):
+                        _result = 1
+                elif _equal_kind == "list" or _equal_kind == "tuple":
+                    if _item("size", left) == _item("size", right):
+                        _equal_entries(_item("head", left), _item("head", right))
+                elif _equal_kind == "dict" or _equal_kind == "set":
+                    if _item("size", left) == _item("size", right):
+                        _equal_maps(_item("head", left), right, _equal_kind)
+                elif _equal_kind == "range":
+                    _equal_ranges(left, right)
+    _equal_depth = _equal_depth - 1
+
+
+def _equal_entries(left_entry, right_entry):
+    if left_entry == 0:
+        _result = 1
+    else:
+        _equal(_item("entry_value", left_entry), _item("entry_value", right_entry))
+        if _result == 1 and _reason == "":
+            _equal_entries(_item("entry_next", left_entry), _item("entry_next", right_entry))
+
+
+def _equal_maps(entry, owner, kind):
+    if entry == 0:
+        _result = 1
+    else:
+        _map_find(owner, _item("entry_key", entry))
+        if _result > 0 and _reason == "":
+            if kind == "dict":
+                _equal(_item("entry_value", entry), _item("entry_value", _result))
+            else:
+                _result = 1
+            if _result == 1 and _reason == "":
+                _equal_maps(_item("entry_next", entry), owner, kind)
+
+
+def _hashable(value):
+    _hash_kind = _item("kind", value)
+    _result = 1
+    if (_hash_kind == "list" or _hash_kind == "dict") or _hash_kind == "set":
+        _raise_error("TypeError", _join("unhashable type: ", _hash_kind))
+        _result = 0
+    elif _hash_kind == "tuple":
+        _check_hash_members(_item("head", value))
+
+
+def _check_hash_members(entry):
+    if entry > 0:
+        _hashable(_item("entry_value", entry))
+        if _result == 1:
+            _check_hash_members(_item("entry_next", entry))
+
+
+def _map_find(owner, key):
+    _map_cursor = _item("head", owner)
+    _map_hit = 0
+    while (_map_cursor > 0 and _map_hit == 0) and _reason == "":
+        _equal(_item("entry_key", _map_cursor), key)
+        if _result == 1:
+            _map_hit = _map_cursor
+        else:
+            _map_cursor = _item("entry_next", _map_cursor)
+    _result = _map_hit
+
+
+def _map_put(owner, key, value):
+    _hashable(key)
+    if _reason == "":
+        _map_find(owner, key)
+        if _reason == "":
+            if _result == 0:
+                _append_entry(owner, key, value)
+            else:
+                _replace("entry_value", _result, value)
+
+
+def _size_of(value):
+    _size_kind = _item("kind", value)
+    if _size_kind == "str" or _size_kind == "bytes":
+        _result = _item("c", value)
+    elif _size_kind == "range":
+        _result = _item("d", value)
+    elif (_size_kind == "list" or _size_kind == "tuple") or (_size_kind == "set" or _size_kind == "dict"):
+        _result = _item("size", value)
+    else:
+        _raise_error("TypeError", "object has no length")
+        _result = 0
+
+
+def _string_char(value, index):
+    _char_encoded = ""
+    _char_cursor = index * 8 + 1
+    while _char_cursor <= index * 8 + 8:
+        _char_encoded = _join(_char_encoded, _letter(_char_cursor, _item("b", value)))
+        _char_cursor = _char_cursor + 1
+    _char_known = _find("character_code", _char_encoded)
+    if _char_known > 0:
+        _result = _item("character_text", _char_known)
+    else:
+        _decimal_part(_char_encoded, 2, 7)
+        _codepoint_character(_result + 0)
+    _allocate("str", _result, _char_encoded, 1, 0)
+
+
+def _sequence_at(owner, index):
+    if _item("kind", owner) == "str":
+        _string_char(owner, index)
+    elif _item("kind", owner) == "bytes":
+        _byte_at(owner, index)
+        _box_number("int", _result)
+    elif _item("kind", owner) == "range":
+        _range_coordinate(owner, _join("", index))
+        _decimal_box(_result)
+    else:
+        _entry_at(owner, index)
+        _result = _item("entry_value", _result)
+
+
+def _index_of(owner, index):
+    _integer(index)
+    if _result == 0:
+        _raise_error("TypeError", "index must be an integer")
+        _result = 0
+    else:
+        _size_of(owner)
+        _index_length = _result
+        _index_number = _item("a", index) + 0
+        if _index_number < 0:
+            _index_number = _index_number + _index_length
+        if _index_number < 0 or _index_number >= _index_length:
+            _raise_error("IndexError", "index out of range")
+            _result = 0
+        else:
+            _result = _index_number
+
+
+def _slice_bound(value, length, step):
+    _result = value
+    if _result < 0:
+        _result = _result + length
+    if step > 0:
+        if _result > length:
+            _result = length
+        elif _result < 0:
+            _result = 0
+    else:
+        if _result >= length:
+            _result = length - 1
+        elif _result < 0:
+            _result = -1
+
+
+def _slice_number(value, default):
+    _result = default
+    if value != 1:
+        _integer(value)
+        if _result == 0:
+            _raise_error("TypeError", "slice bounds must be integers or None")
+            _result = default
+        else:
+            _result = _item("a", value) + 0
+
+
+def _slice(owner, slice_value):
+    _slice_kind = _item("kind", owner)
+    if (_slice_kind == "list" or _slice_kind == "tuple") or (_slice_kind == "str" or _slice_kind == "bytes"):
+        _size_of(owner)
+        _slice_size = _result
+        _slice_number(_item("c", slice_value), 1)
+        _slice_step = _result
+        if _slice_step == 0 and _reason == "":
+            _raise_error("ValueError", "slice step cannot be zero")
+        if _reason == "":
+            if _slice_step > 0:
+                _slice_from = 0
+                _slice_to = _slice_size
+            else:
+                _slice_from = _slice_size - 1
+                _slice_to = -1
+            if _item("a", slice_value) != 1:
+                _slice_number(_item("a", slice_value), 0)
+                _slice_bound(_result, _slice_size, _slice_step)
+                _slice_from = _result
+            if _item("b", slice_value) != 1 and _reason == "":
+                _slice_number(_item("b", slice_value), 0)
+                _slice_bound(_result, _slice_size, _slice_step)
+                _slice_to = _result
+            if _reason == "":
+                _sequence_slice(owner, _slice_from, _slice_to, _slice_step)
+    else:
+        _raise_error("TypeError", "slices require a list, tuple, or string")
+
+
+def _get_item(owner, key):
+    _get_kind = _item("kind", owner)
+    if _get_kind == "dict":
+        _hashable(key)
+        if _reason == "":
+            _map_find(owner, key)
+            if _result == 0 and _reason == "":
+                _raise_error("KeyError", "missing dictionary key")
+            elif _reason == "":
+                _result = _item("entry_value", _result)
+    elif _get_kind == "range":
+        if _item("kind", key) == "slice":
+            _range_slice(owner, key)
+        else:
+            _range_get(owner, key)
+    elif (_get_kind == "list" or _get_kind == "tuple") or (_get_kind == "str" or _get_kind == "bytes"):
+        if _item("kind", key) == "slice":
+            _slice(owner, key)
+        else:
+            _index_of(owner, key)
+            if _reason == "":
+                _sequence_at(owner, _result)
+    else:
+        _raise_error("TypeError", "object is not subscriptable")
+
+
+def _set_item(owner, key, value):
+    if _item("kind", owner) == "dict":
+        _map_put(owner, key, value)
+    elif _item("kind", owner) == "list":
+        _index_of(owner, key)
+        if _reason == "":
+            _entry_at(owner, _result)
+            _replace("entry_value", _result, value)
+    else:
+        _raise_error("TypeError", "object does not support indexed assignment")
+
+
+def _del_item(owner, key):
+    if _item("kind", owner) == "dict":
+        _hashable(key)
+        if _reason == "":
+            _map_find(owner, key)
+            if _result == 0 and _reason == "":
+                _raise_error("KeyError", "missing dictionary key")
+            elif _reason == "":
+                _remove_entry(owner, _result)
+    elif _item("kind", owner) == "list":
+        _index_of(owner, key)
+        if _reason == "":
+            _entry_at(owner, _result)
+            _remove_entry(owner, _result)
+    else:
+        _raise_error("TypeError", "object does not support indexed deletion")
+
+
+def _math_binary(operation, left, right):
+    if _item("kind", left) != "float" and _item("kind", right) != "float":
+        _integer_arithmetic(operation, left, right)
+        if (_item("kind", left) == "bool" and _item("kind", right) == "bool") and (operation == "&" or operation == "|" or operation == "^"):
+            _boolean(_item("a", _result))
+    else:
+        _number_to_double(left)
+        _op_double_left = _result
+        if _reason == "":
+            _number_to_double(right)
+            if _reason == "":
+                _float_binary(operation, _op_double_left, _result)
+
+
+def _float_binary(operation, left, right):
+    if (operation == "/" or operation == "//" or operation == "%") and right == 0:
+        _raise_error("ZeroDivisionError", "division or modulo by zero")
+    elif operation == "**":
+        _float_power(left, right)
+    elif left == "NaN" or right == "NaN":
+        _box_float("NaN")
+    elif operation == "+":
+        _box_float(left + right)
+    elif operation == "-":
+        _box_float(left - right)
+    elif operation == "*":
+        _box_float(left * right)
+    elif operation == "/":
+        _box_float(left / right)
+    elif operation == "//" or operation == "%":
+        if left == "Infinity" or left == "-Infinity":
+            _box_float("NaN")
+        elif right == "Infinity" or right == "-Infinity":
+            if left != 0 and ((left < 0 and right > 0) or (left > 0 and right < 0)):
+                if operation == "//":
+                    _box_float(0 - 1)
+                else:
+                    _box_float(right)
+            elif operation == "//":
+                _box_float(0)
+            else:
+                _box_float(left)
+        elif operation == "%":
+            _box_float(left % right)
+        else:
+            _float_quotient = (left - (left % right)) / right
+            _float_whole = _math("floor", _float_quotient)
+            if _float_quotient - _float_whole > 1 / 2:
+                _float_whole += 1
+            _box_float(_float_whole)
+    else:
+        _raise_error("TypeError", "bit operations require integers")
+
+
+def _float_power(base, exponent):
+    if exponent == 0 or base == 1:
+        _box_float(1)
+    elif base == "NaN" or exponent == "NaN":
+        _box_float("NaN")
+    elif exponent == "Infinity" or exponent == "-Infinity":
+        _pow_magnitude = _math("abs", base)
+        if _pow_magnitude == 1:
+            _box_float(1)
+        elif (_pow_magnitude > 1 and exponent > 0) or (_pow_magnitude < 1 and exponent < 0):
+            _box_float("Infinity")
+        else:
+            _box_float(0)
+    elif base == "Infinity" or base == "-Infinity":
+        if exponent < 0:
+            _box_float(0)
+        elif base < 0 and exponent % 2 == 1:
+            _box_float("-Infinity")
+        else:
+            _box_float("Infinity")
+    elif _math("floor", exponent) == exponent:
+        _power("float", base, exponent)
+    elif base < 0:
+        _raise_error("NotImplementedError", "complex power is unavailable")
+    elif base == 0 and exponent < 0:
+        _raise_error("ZeroDivisionError", "zero cannot be raised to a negative power")
+    elif exponent == 1 / 2:
+        _box_float(_math("sqrt", base))
+    else:
+        _box_number("float", _math("e ^", exponent * _math("ln", base)))
+
+def _power(kind, base, exponent):
+    if base - base != 0 or exponent - exponent != 0:
+        _raise_error("OverflowError", "integer is too large to convert to float")
+    elif _math("floor", exponent) != exponent:
+        _raise_error("NotImplementedError", "power requires an integral exponent")
+    elif base == 0 and exponent < 0:
+        _raise_error("ZeroDivisionError", "zero cannot be raised to a negative power")
+    else:
+        _pow_base = base
+        _pow_remaining = _math("abs", exponent)
+        _pow_value = 1
+        _pow_kind = kind
+        if exponent < 0:
+            _pow_kind = "float"
+            _pow_base = 1 / base
+        while _pow_remaining > 0:
+            if _pow_remaining % 2 == 1:
+                _pow_value = _pow_value * _pow_base
+            _pow_remaining = _math("floor", _pow_remaining / 2)
+            if _pow_remaining > 0:
+                _pow_base = _pow_base * _pow_base
+        _box_number(_pow_kind, _pow_value)
+
+
+def _binary(operation, left, right):
+    if operation == "+" and (_item("kind", left) == "str" and _item("kind", right) == "str"):
+        _allocate("str", _join(_item("a", left), _item("a", right)), _join(_item("b", left), _item("b", right)), _item("c", left) + _item("c", right), 0)
+    elif operation == "+" and _item("kind", left) == "bytes" and _item("kind", right) == "bytes":
+        _allocate("bytes", _join(_item("a", left), _item("a", right)), 0, _item("c", left) + _item("c", right), 0)
+    elif operation == "*" and _item("kind", left) == "bytes":
+        _repeat_bytes(left, right)
+    elif operation == "*" and _item("kind", right) == "bytes":
+        _repeat_bytes(right, left)
+    elif _item("kind", left) == "dict" and _item("kind", right) == "dict" and operation == "|":
+        _dict_union(left, right)
+    elif _item("kind", left) == "set" and _item("kind", right) == "set":
+        _set_arithmetic(operation, left, right)
+    elif operation == "+" and (_item("kind", left) == _item("kind", right) and (_item("kind", left) == "list" or _item("kind", left) == "tuple")):
+        _allocate(_item("kind", left), 0, 0, 0, 0)
+        _concat_result = _result
+        _copy_entries(_concat_result, left)
+        _copy_entries(_concat_result, right)
+        _result = _concat_result
+    elif operation == "*" and (_item("kind", left) == "str" or _item("kind", left) == "list" or _item("kind", left) == "tuple"):
+        _repeat_value(left, right)
+    elif operation == "*" and (_item("kind", right) == "str" or _item("kind", right) == "list" or _item("kind", right) == "tuple"):
+        _repeat_value(right, left)
+    else:
+        _numeric(left)
+        _binary_left_ok = _result
+        _numeric(right)
+        if _binary_left_ok == 1 and _result == 1:
+            _math_binary(operation, left, right)
+        else:
+            _raise_error("TypeError", "unsupported operand types")
+
+
+def _copy_entries(output, source):
+    _copy_index = _item("head", source)
+    _copy_remaining = _item("size", source)
+    while _copy_remaining > 0:
+        _append_entry(output, 0, _item("entry_value", _copy_index))
+        _copy_index = _item("entry_next", _copy_index)
+        _copy_remaining = _copy_remaining - 1
+
+
+def _repeat_value(value, times):
+    _integer(times)
+    if _result == 0:
+        _raise_error("TypeError", "sequence multiplier must be an integer")
+    elif _item("b", times) == 1 and _letter(1, _item("a", times)) != "-":
+        _raise_error("OverflowError", "sequence repetition is too large")
+    else:
+        _repeat_kind = _item("kind", value)
+        _repeat_remaining = _item("a", times)
+        if _repeat_kind == "str":
+            _repeat_text = ""
+            _repeat_code = ""
+            _repeat_size = 0
+            if _item("c", value) > 0:
+                while _repeat_remaining > 0:
+                    _repeat_text = _join(_repeat_text, _item("a", value))
+                    _repeat_code = _join(_repeat_code, _item("b", value))
+                    _repeat_size = _repeat_size + _item("c", value)
+                    _repeat_remaining = _repeat_remaining - 1
+            _allocate("str", _repeat_text, _repeat_code, _repeat_size, 0)
+        else:
+            _allocate(_repeat_kind, 0, 0, 0, 0)
+            _repeat_out = _result
+            if _item("size", value) > 0:
+                while _repeat_remaining > 0:
+                    _copy_entries(_repeat_out, value)
+                    _repeat_remaining = _repeat_remaining - 1
+            _result = _repeat_out
+
+
+def _unary(operation, value):
+    if operation == "not":
+        _truth(value)
+        _boolean(1 - _result)
+    else:
+        _numeric(value)
+        if _result == 0:
+            _raise_error("TypeError", "unary numeric operator requires a number")
+        elif _item("kind", value) == "float":
+            if operation == "-":
+                if _item("a", value) == "NaN":
+                    _result = value
+                else:
+                    _box_float((0 - 1) * _item("a", value))
+            elif operation == "+":
+                _result = value
+            else:
+                _raise_error("TypeError", "bit inversion requires an integer")
+        elif operation == "+" and _item("kind", value) == "int":
+            _result = value
+        elif operation == "+":
+            _box_number("int", _item("a", value))
+        elif _item("b", value) != 1 and operation == "-":
+            _box_number("int", 0 - _item("a", value))
+        else:
+            _decimal_negate(_join("", _item("a", value)))
+            if operation == "~":
+                _decimal_subtract(_result, "1")
+            _decimal_box(_result)
+
+
+def _contains(container, value):
+    _contains_kind = _item("kind", container)
+    if _contains_kind == "dict" or _contains_kind == "set":
+        _hashable(value)
+        if _reason == "":
+            _map_find(container, value)
+            if _result > 0:
+                _result = 1
+    elif _contains_kind == "list" or _contains_kind == "tuple":
+        _sequence_contains(_item("head", container), value)
+    elif _contains_kind == "range":
+        _range_contains(container, value)
+    elif _contains_kind == "bytes":
+        _bytes_contains(container, value)
+    elif _contains_kind == "str" and _item("kind", value) == "str":
+        if _text_contains(_item("b", container), _item("b", value)):
+            _result = 1
+        else:
+            _result = 0
+    else:
+        _raise_error("TypeError", "unsupported membership test")
+
+
+def _sequence_contains(entry, value):
+    _sequence_entry = entry
+    _result = 0
+    while (_sequence_entry > 0 and _result == 0) and _reason == "":
+        _equal(_item("entry_value", _sequence_entry), value)
+        _sequence_entry = _item("entry_next", _sequence_entry)
+
+
+def _ordering(left, right):
+    _order_depth += 1
+    _numeric(left)
+    _order_left_number = _result
+    _numeric(right)
+    if _order_depth > 64:
+        _raise_error("RecursionError", "ordering nested too deeply")
+    elif _order_left_number == 1 and _result == 1:
+        _numeric_order(left, right)
+    elif _item("kind", left) == "str" and _item("kind", right) == "str":
+        _result = 0
+        if _item("b", left) < _item("b", right):
+            _result = -1
+        elif _item("b", left) > _item("b", right):
+            _result = 1
+    elif _item("kind", left) == "bytes" and _item("kind", right) == "bytes":
+        _order_byte_left = _join("b", _item("a", left))
+        _order_byte_right = _join("b", _item("a", right))
+        _result = 0
+        if _order_byte_left < _order_byte_right:
+            _result = -1
+        elif _order_byte_left > _order_byte_right:
+            _result = 1
+    elif _item("kind", left) == _item("kind", right) and (_item("kind", left) == "tuple" or _item("kind", left) == "list"):
+        _sequence_order(_item("head", left), _item("head", right))
+    else:
+        _raise_error("TypeError", "values do not support ordering")
+    _order_depth -= 1
+
+
+def _sequence_order(left, right):
+    _order_left = left
+    _order_right = right
+    _order_same = 1
+    while (_order_left > 0 and _order_right > 0) and (_order_same == 1 and _reason == ""):
+        _equal(_item("entry_value", _order_left), _item("entry_value", _order_right))
+        _order_same = _result
+        if _order_same == 1:
+            _order_left = _item("entry_next", _order_left)
+            _order_right = _item("entry_next", _order_right)
+    if _reason == "":
+        if _order_same == 0:
+            _ordering(_item("entry_value", _order_left), _item("entry_value", _order_right))
+        else:
+            _result = 0
+            if _order_left > 0:
+                _result = 1
+            elif _order_right > 0:
+                _result = -1
+
+
+def _compare(operation, left, right):
+    if operation == "==" or operation == "!=":
+        if (_item("kind", left) == "float" and _item("a", left) == "NaN") or (_item("kind", right) == "float" and _item("a", right) == "NaN"):
+            _result = 0
+        else:
+            _equal(left, right)
+        if operation == "!=" and _reason == "":
+            _result = 1 - _result
+    elif operation == "is" or operation == "is not":
+        _result = 0
+        if left == right:
+            _result = 1
+        if operation == "is not":
+            _result = 1 - _result
+    elif operation == "in" or operation == "not in":
+        _contains(right, left)
+        if operation == "not in" and _reason == "":
+            _result = 1 - _result
+    else:
+        _ordering(left, right)
+        _order_out = _result
+        _result = 0
+        if operation == "<" and _order_out < 0:
+            _result = 1
+        elif operation == ">" and _order_out == 1:
+            _result = 1
+        elif operation == "<=" and _order_out <= 0:
+            _result = 1
+        elif operation == ">=" and (_order_out == 1 or _order_out == 0):
+            _result = 1
+
+
+def _dict_union(left, right):
+    _allocate("dict", 0, 0, 0, 0)
+    _dict_union_result = _result
+    _dict_union_append(_dict_union_result, left)
+    _dict_union_append(_dict_union_result, right)
+    _result = _dict_union_result
+
+
+def _dict_union_append(target, source):
+    _dict_union_entry = _item("head", source)
+    while _dict_union_entry > 0 and _reason == "":
+        _map_put(target, _item("entry_key", _dict_union_entry), _item("entry_value", _dict_union_entry))
+        _dict_union_entry = _item("entry_next", _dict_union_entry)

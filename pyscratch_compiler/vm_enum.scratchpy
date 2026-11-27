@@ -1,0 +1,54 @@
+def _scalar_enum_class(value):
+    _result = 0
+    if _item("kind", value) == "int" or _item("kind", value) == "str":
+        _result = _item("defining_class", value)
+
+
+def _enum_allocate(cls, value, name):
+    _class_member(cls, _sym_enum_kind)
+    _enum_storage = _item("a", _result)
+    if _enum_storage == "int":
+        _integer(value)
+        if _result == 0:
+            _arg_failure("IntEnum value must be an integer")
+        else:
+            _allocate("int", _item("a", value), _item("b", value), 0, 0)
+            _replace("defining_class", _result, cls)
+    elif _enum_storage == "str":
+        if _item("kind", value) != "str":
+            _arg_failure("StrEnum value must be a string")
+        else:
+            _allocate("str", _item("a", value), _item("b", value), _item("c", value), 0)
+            _replace("defining_class", _result, cls)
+    else:
+        _allocate("instance", cls, 0, 0, 0)
+    if _reason == "":
+        _enum_new_member = _result
+        _raw_put(_enum_new_member, _sym_enum_name, name)
+        _raw_put(_enum_new_member, _sym_enum_value, value)
+        _push(_enum_new_member)
+
+
+def _enum_base(cls, native_type):
+    _enum_mro = _item("class_mro", cls)
+    _insert_entry(_enum_mro, _item("entry_next", _item("head", _enum_mro)), 0, native_type)
+    _push(cls)
+
+
+def _enum_class_special(owner, name):
+    _enum_special_name = 0
+    if name == _sym_iter:
+        _enum_special_name = _sym_enum_iter
+    elif name == _sym_len:
+        _enum_special_name = _sym_enum_len
+    elif name == _sym_contains:
+        _enum_special_name = _sym_enum_contains
+    elif name == _sym_bool:
+        _enum_special_name = _sym_enum_bool
+    _result = 0
+    if _enum_special_name > 0:
+        _class_member(owner, _enum_special_name)
+        if _result > 0:
+            _bind_member(_result, owner, _member_owner)
+
+

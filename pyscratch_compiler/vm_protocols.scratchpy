@@ -1,0 +1,335 @@
+def _lookup_special(owner, name):
+    _result = 0
+    if _item("kind", owner) == "instance" or _item("kind", owner) == "exception" or (_item("kind", owner) == "tuple" and _item("a", owner) > 0):
+        _class_member(_item("a", owner), name)
+        if _result > 0:
+            _bind_member(_result, owner, _member_owner)
+    elif _item("kind", owner) == "class":
+        _enum_class_special(owner, name)
+    elif (_item("kind", owner) == "int" or _item("kind", owner) == "str") and _item("defining_class", owner) > 0:
+        _class_member(_item("defining_class", owner), name)
+        if _result > 0:
+            _bind_member(_result, owner, _member_owner)
+
+
+def _call_no_args(callable, mode, associated):
+    _clear("call_arguments")
+    _invoke(callable, 0, 0, 0, mode, associated, 0)
+
+
+def _call_one_arg(callable, value, mode):
+    _clear("call_arguments")
+    _append("call_arguments", value)
+    _invoke(callable, 1, 0, 0, mode, 0, 0)
+
+
+def _iterate(value):
+    _lookup_special(value, _sym_iter)
+    if _result > 0:
+        _call_no_args(_result, "iter", 0)
+    else:
+        _iterator(value)
+        if _reason == "":
+            _push(_result)
+
+
+def _validate_length(value):
+    _integer(value)
+    if _result == 0:
+        _arg_failure("__len__ must return an integer")
+    elif _item("a", value) < 0:
+        _raise_error("ValueError", "length must be nonnegative")
+    elif _item("b", value) == 1:
+        _decimal_compare(_item("a", value), "9223372036854775807")
+        if _result > 0:
+            _raise_error("OverflowError", "length exceeds Python's index size")
+        else:
+            _result = value
+    elif _item("kind", value) == "bool":
+        _box_number("int", _item("a", value))
+    else:
+        _result = value
+
+
+def _length_value(value):
+    _lookup_special(value, _sym_len)
+    if _result > 0:
+        _call_no_args(_result, "len", 0)
+    else:
+        _length_owner = value
+        if _item("kind", value) == "view":
+            _length_owner = _item("a", value)
+        _size_of(_length_owner)
+        if _reason == "":
+            if _item("kind", _length_owner) == "range":
+                _decimal_box(_result)
+                _validate_length(_result)
+            else:
+                _box_number("int", _result)
+            if _reason == "":
+                _push(_result)
+
+
+def _truth_dispatch(value, mode, destination):
+    _lookup_special(value, _sym_bool)
+    _truth_validator = "bool"
+    if _result == 0:
+        _lookup_special(value, _sym_len)
+        _truth_validator = "len"
+    if _result > 0:
+        _truth_callable = _result
+        _allocate("branch", mode, destination, _truth_validator, 0)
+        _call_no_args(_truth_callable, "truth_protocol", _result)
+    else:
+        _truth(value)
+        _apply_truth(_result, mode, destination)
+
+
+def _protocol_truth_result(value, branch):
+    if _item("c", branch) == "len":
+        _validate_length(value)
+    elif _item("kind", value) != "bool":
+        _arg_failure("__bool__ must return a bool")
+    if _reason == "":
+        _truth(value)
+        _apply_truth(_result, _item("a", branch), _item("b", branch))
+
+
+def _apply_truth(truth, mode, destination):
+    if mode == "jump_true" or mode == "jump_false":
+        if (mode == "jump_true" and truth == 1) or (mode == "jump_false" and truth == 0):
+            _replace("frame_pc", _frame, destination)
+    else:
+        if mode == "not":
+            _boolean(1 - truth)
+        else:
+            _boolean(truth)
+        _push(_result)
+
+
+def _compare_dispatch(operation, left, right):
+    if operation == "in" or operation == "not in":
+        _lookup_special(right, _sym_contains)
+        if _result > 0:
+            if operation == "in":
+                _call_one_arg(_result, left, "contains")
+            else:
+                _call_one_arg(_result, left, "not_contains")
+        else:
+            _compare_default(operation, left, right)
+    else:
+        _rich_compare(operation, left, right)
+
+
+def _rich_compare(operation, left, right):
+    if _item("kind", left) != "instance" and _item("kind", right) != "instance":
+        _compare_default(operation, left, right)
+    elif operation == "is" or operation == "is not":
+        _compare_default(operation, left, right)
+    else:
+        _rich_compare_methods(operation)
+        _lookup_special(left, _rich_name)
+        if _result > 0:
+            _call_operator_method(_result, right, "rich_left", operation, left, right)
+        else:
+            _rich_reflect(operation, left, right)
+
+
+def _rich_compare_methods(operation):
+    if operation == "==":
+        _rich_name = _sym_eq
+        _rich_reflection = _sym_eq
+    elif operation == "!=":
+        _rich_name = _sym_ne
+        _rich_reflection = _sym_ne
+    elif operation == "<":
+        _rich_name = _sym_lt
+        _rich_reflection = _sym_gt
+    elif operation == "<=":
+        _rich_name = _sym_le
+        _rich_reflection = _sym_ge
+    elif operation == ">":
+        _rich_name = _sym_gt
+        _rich_reflection = _sym_lt
+    else:
+        _rich_name = _sym_ge
+        _rich_reflection = _sym_le
+
+
+def _rich_reflect(operation, left, right):
+    _rich_compare_methods(operation)
+    _lookup_special(right, _rich_reflection)
+    if _result > 0:
+        _call_operator_method(_result, left, "rich_right", operation, left, right)
+    else:
+        _rich_fallback(operation, left, right)
+
+
+def _rich_fallback(operation, left, right):
+    if operation == "!=":
+        _lookup_special(left, _sym_eq)
+        _rich_argument = right
+        if _result == 0:
+            _lookup_special(right, _sym_eq)
+            _rich_argument = left
+        if _result > 0:
+            _call_operator_method(_result, _rich_argument, "rich_ne", operation, left, right)
+        else:
+            _compare_default(operation, left, right)
+    else:
+        _compare_default(operation, left, right)
+
+
+def _finish_rich_compare(value, operands, mode):
+    if value == _not_implemented:
+        if mode == "rich_left":
+            _rich_reflect(_item("a", operands), _item("b", operands), _item("c", operands))
+        elif mode == "rich_right":
+            _rich_fallback(_item("a", operands), _item("b", operands), _item("c", operands))
+        else:
+            _compare_default(_item("a", operands), _item("b", operands), _item("c", operands))
+    elif mode == "rich_ne":
+        _truth_dispatch(value, "not", 0)
+    else:
+        _push(value)
+
+
+def _compare_default(operation, left, right):
+    _compare(operation, left, right)
+    if _reason == "":
+        _boolean(_result)
+        _push(_result)
+
+
+def _binary_dispatch(operation, left, right):
+    if _item("kind", left) == "instance" or ((_item("kind", left) == "int" or _item("kind", left) == "str") and _item("defining_class", left) > 0):
+        _binary_index = _find("binary_protocol_ops", operation)
+        _lookup_special(left, _item("binary_left_symbols", _binary_index))
+        if _result > 0:
+            _call_operator_method(_result, right, "binary_left", operation, left, right)
+        else:
+            _binary_reflect(operation, left, right)
+    elif _item("kind", right) == "instance" or ((_item("kind", right) == "int" or _item("kind", right) == "str") and _item("defining_class", right) > 0):
+        _binary_reflect(operation, left, right)
+    else:
+        _binary_default(operation, left, right)
+
+
+def _binary_reflect(operation, left, right):
+    _binary_index = _find("binary_protocol_ops", operation)
+    _lookup_special(right, _item("binary_right_symbols", _binary_index))
+    if _result > 0:
+        _call_operator_method(_result, left, "binary_right", operation, left, right)
+    else:
+        _binary_default(operation, left, right)
+
+
+def _binary_default(operation, left, right):
+    if operation == "%" and _item("kind", left) == "str":
+        _type_binary_call(_sym_percent_format, left, right)
+    elif operation == "|":
+        _type_union_operand(left)
+        _left_union_type = _result
+        _type_union_operand(right)
+        if _left_union_type == 1 and _result == 1 and (left != 1 or right != 1):
+            _type_binary_call(_sym_type_union, left, right)
+        else:
+            _ordinary_binary(operation, left, right)
+    else:
+        _ordinary_binary(operation, left, right)
+
+
+def _ordinary_binary(operation, left, right):
+    _binary(operation, left, right)
+    if _reason == "":
+        _push(_result)
+
+
+def _call_operator_method(callable, argument, mode, operation, left, right):
+    _allocate("operator_args", operation, left, right, 0)
+    _clear("call_arguments")
+    _append("call_arguments", argument)
+    _invoke(callable, 1, 0, 0, mode, _result, 0)
+
+
+def _finish_operator(value, operands, mode):
+    if value != _not_implemented:
+        _push(value)
+    elif mode == "inplace":
+        _inplace_default(_item("a", operands), _item("b", operands), _item("c", operands))
+    elif mode == "binary_left":
+        _binary_reflect(_item("a", operands), _item("b", operands), _item("c", operands))
+    else:
+        _binary_default(_item("a", operands), _item("b", operands), _item("c", operands))
+
+
+def _arithmetic_unary(operation, value):
+    _result = 0
+    if _item("kind", value) == "instance" or (_item("kind", value) == "int" and _item("defining_class", value) > 0):
+        if operation == "-":
+            _lookup_special(value, _sym_neg)
+        elif operation == "+":
+            _lookup_special(value, _sym_pos)
+        else:
+            _lookup_special(value, _sym_invert)
+    if _result > 0:
+        _call_no_args(_result, "normal", 0)
+    else:
+        _unary(operation, value)
+        if _reason == "":
+            _push(_result)
+
+
+def _inplace_dispatch(operation, left, right):
+    if _item("kind", left) == "instance":
+        _binary_index = _find("binary_protocol_ops", operation)
+        _lookup_special(left, _item("binary_inplace_symbols", _binary_index))
+        if _result > 0:
+            _call_operator_method(_result, right, "inplace", operation, left, right)
+        else:
+            _inplace_default(operation, left, right)
+    else:
+        _inplace_default(operation, left, right)
+
+
+def _inplace_default(operation, left, right):
+    if _item("kind", left) == "list" and operation == "+":
+        _extend(left, right, 1)
+    elif _item("kind", left) == "list" and operation == "*":
+        _repeat_value(left, right)
+        if _reason == "":
+            _adopt_entries(left, _result)
+    elif _item("kind", left) == "dict" and operation == "|":
+        _type_binary_call(_sym_dict_inplace, left, right)
+    elif _item("kind", left) == "set" and _item("kind", right) == "set" and (operation == "|" or operation == "&" or operation == "^" or operation == "-"):
+        _set_arithmetic(operation, left, right)
+        if _reason == "":
+            _adopt_entries(left, _result)
+    else:
+        _binary_dispatch(operation, left, right)
+
+
+def _adopt_entries(owner, source):
+    _replace("head", owner, _item("head", source))
+    _replace("tail", owner, _item("tail", source))
+    _replace("size", owner, _item("size", source))
+    _replace("version", owner, _item("version", owner) + 1)
+    _push(owner)
+
+
+def _slice_constructor(positional):
+    _slice_make_start = 1
+    _slice_make_step = 1
+    if positional == 1:
+        _argument(1)
+        _slice_make_stop = _result
+    else:
+        _argument(1)
+        _slice_make_start = _result
+        _argument(2)
+        _slice_make_stop = _result
+        if positional == 3:
+            _argument(3)
+            _slice_make_step = _result
+    _allocate("slice", _slice_make_start, _slice_make_stop, _slice_make_step, 0)
+    _push(_result)

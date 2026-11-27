@@ -1,0 +1,10 @@
+{
+  "name": "pyscratch-compiler-verification",
+  "private": true,
+  "scripts": {"test": "node verify.cjs"},
+  "devDependencies": {
+    "scratch-parser": "6.0.1",
+    "scratch-storage": "4.1.27",
+    "scratch-vm": "5.0.300"
+  }
+}
