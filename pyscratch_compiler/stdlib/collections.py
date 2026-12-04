@@ -8,10 +8,14 @@ class deque:
                 raise TypeError("maxlen must be an integer")
             if maxlen < 0:
                 raise ValueError("maxlen must be nonnegative")
-        self.maxlen = maxlen
+        self._maxlen = maxlen
         self._values = []
         self._version = 0
         self.extend(iterable)
+
+    @property
+    def maxlen(self):
+        return self._maxlen
 
     def __len__(self):
         return len(self._values)
@@ -176,6 +180,19 @@ class _Mapping:
     def update(self, other=(), /, **kwargs):
         self._data.update(other, **kwargs)
 
+    def popitem(self):
+        if not len(self):
+            raise KeyError("dictionary is empty")
+        key = list(self)[-1]
+        return key, self.pop(key)
+
+    @classmethod
+    def fromkeys(cls, iterable, value=None):
+        result = cls()
+        for key in iterable:
+            result[key] = value
+        return result
+
 
 class defaultdict(_Mapping):
     def __init__(self, default_factory=None, /, *args, **kwargs):
@@ -202,6 +219,10 @@ class defaultdict(_Mapping):
 
 
 class Counter(_Mapping):
+    @classmethod
+    def fromkeys(cls, iterable, value=None):
+        raise NotImplementedError("Counter.fromkeys() is undefined. Use Counter(iterable) instead.")
+
     def __init__(self, iterable=None, /, **kwargs):
         self._data = {}
         self.update(iterable, **kwargs)
@@ -384,24 +405,6 @@ class OrderedDict(_Mapping):
         return reversed(list(self._data))
 
 
-def _mapping_popitem(self):
-    if not len(self):
-        raise KeyError("dictionary is empty")
-    key = list(self)[-1]
-    return key, self.pop(key)
-
-
-def _mapping_fromkeys(cls, iterable, value=None):
-    result = cls()
-    for key in iterable:
-        result[key] = value
-    return result
-
-
-_Mapping.popitem = _mapping_popitem
-_Mapping.fromkeys = classmethod(_mapping_fromkeys)
-
-
 def _counter_positive(self):
     return Counter({key: value for key, value in self.items() if value > 0})
 
@@ -566,6 +569,15 @@ class ChainMap:
 
 
 class UserDict(_Mapping):
+    def popitem(self):
+        try:
+            key = next(iter(self))
+        except StopIteration:
+            raise KeyError()
+        value = self[key]
+        del self[key]
+        return key, value
+
     def __init__(self, initial=None, /, **kwargs):
         self.data = {}
         if initial is not None:

@@ -17,8 +17,8 @@ for statement in main.body[2:-1]:
         groups.append((calls[0].args[0].value, current))
         current = []
 assert not current and len(groups) == 64
-parts = (groups[:10], groups[10:16], groups[16:24], groups[24:28], groups[28:32],
-         groups[32:40], groups[40:48], groups[48:56], groups[56:60], groups[60:])
+boundaries = (0, 5, 10, 16, 24, 26, 27, 28, 32, 33, 34, 40, 44, 47, 48, 56, 60, 62, 63, 64)
+parts = [groups[start:end] for start, end in zip(boundaries, boundaries[1:])]
 for index, part in enumerate(parts, 1):
     body = [node for name, statements in part for node in statements]
     referenced = {node.id for statement in body for node in ast.walk(statement) if isinstance(node, ast.Name)}
@@ -29,3 +29,4 @@ for index, part in enumerate(parts, 1):
     destination = ROOT / f"showcase_part{index}.py"
     if not destination.exists() or destination.read_text() != source:
         destination.write_text(source)
+    print(destination.relative_to(ROOT.parent).as_posix())

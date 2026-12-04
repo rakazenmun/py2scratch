@@ -11,7 +11,8 @@ const VirtualMachine = require("scratch-vm");
 const root = __dirname;
 const python = process.env.PYTHON || "python";
 const cli = path.join(root, "py2scratch.py");
-const showcaseParts = Array.from({length: 10}, (_, i) => i + 1);
+const showcaseParts = execFileSync(python, [path.join(root, "split_showcase.py")], {encoding: "utf8"})
+    .trim().split("\n");
 const fixtures = [
     ["examples/demo.py", ["--native"]],
     ["examples/demo.py", []],
@@ -35,6 +36,7 @@ const fixtures = [
     ["tests/portable_types.py", []],
     ["tests/portable_tools.py", []],
     ["tests/tokenization.py", []],
+    ["tests/fstring_tokenization.py", []],
     ["tests/compression.py", []],
     ["examples/contest_demo.py", [], "examples/contest_demo.in"],
     ["tests/text_streams.py", [], "tests/text_streams.in"],
@@ -42,6 +44,7 @@ const fixtures = [
     ["tests/extended_math.py", []],
     ["tests/numeric_api_expansion.py", []],
     ["tests/data_modules.py", []],
+    ["tests/config_mappings.py", []],
     ["tests/fractions_and_copy.py", []],
     ["tests/portable_modules.py", []],
     ["tests/stdlib_formats.py", []],
@@ -55,9 +58,11 @@ const fixtures = [
     ["tests/stream_apis.py", []],
     ["tests/file_compression_apis.py", []],
     ["tests/reflection_context.py", []],
+    ["tests/reflection_extended.py", []],
     ["tests/date_time_apis.py", []],
     ["tests/enum_apis.py", []],
     ["tests/typing_apis.py", []],
+    ["tests/typed_io_and_struct_time.py", []],
     ["tests/decimal_apis.py", []],
     ["tests/decimal_extended.py", []],
     ["tests/ipaddress_extended.py", []],
@@ -68,7 +73,7 @@ const fixtures = [
     ["tests/object_protocols_extended.py", []],
     ["examples/stdlib_demo.py", []],
     ["examples/showcase.py", ["--presentation"]],
-    ...showcaseParts.map(index => [`examples/showcase_part${index}.py`, ["--presentation"]]),
+    ...showcaseParts.map(name => [name, ["--presentation"]]),
 ];
 
 function validate(bytes) {
@@ -101,8 +106,8 @@ async function runProject(vm, timeLimit = 30000) {
     return vm.runtime.getTargetForStage().variables;
 }
 
-async function testInput(vm, source, output, sessions) {
-    execFileSync(python, [cli, source, output]);
+async function testInput(vm, source, output, sessions, options = []) {
+    execFileSync(python, [cli, ...options, source, output]);
     const bytes = readFileSync(output);
     await validate(bytes);
     const log = console.log;
@@ -137,7 +142,8 @@ async function testInput(vm, source, output, sessions) {
             vm.runtime.off("QUESTION", onQuestion);
         }
     }
-    console.log(`Passed ${path.basename(source)} with Scratch question and answer events`);
+    const mode = options.includes("--presentation") ? " (presentation)" : "";
+    console.log(`Passed ${path.basename(source)} with Scratch question and answer events${mode}`);
 }
 
 async function main() {
@@ -151,9 +157,8 @@ async function main() {
             fixtures.some(([fixture]) => fixture === name) ? name :
                 fixtures.some(([fixture]) => fixture === "examples/" + name) ? "examples/" + name : name
         );
-        execFileSync(python, [path.join(root, "split_showcase.py")]);
-        const partModules = showcaseParts.flatMap(index => {
-            const src = path.join(root, `examples/showcase_part${index}.py`);
+        const partModules = showcaseParts.flatMap(name => {
+            const src = path.join(root, name);
             return execFileSync(python, [src], {encoding: "utf8"}).split("\n")
                 .filter(line => line.includes(" | ")).map(line => line.split(" | ",1)[0]);
         }).sort();
@@ -178,7 +183,7 @@ async function main() {
             const expected = execFileSync(python, [source], {encoding: "utf8",
                 input: stdinPath && readFileSync(stdinPath),
                 env: {...process.env, PYTHONIOENCODING: "utf-8", TZ: "UTC"}}).replace(/\r\n/g, "\n").replace(/\n$/, "");
-            const first = await runProject(vm, showcase || name.endsWith("compression.py") || name.endsWith("file_compression_apis.py") || name.endsWith("portable_types.py") || name.endsWith("tokenization.py") || name.endsWith("numeric_api_expansion.py") || name.endsWith("calendar_csv_diff.py") || name.endsWith("argparse_extended.py") || name.endsWith("logging_extended.py") || name.endsWith("unittest_extended.py") || name.endsWith("decimal_extended.py") || name.endsWith("ipaddress_extended.py") ? 120000 : 30000);
+            const first = await runProject(vm, showcase || name.endsWith("compression.py") || name.endsWith("file_compression_apis.py") || name.endsWith("portable_types.py") || name.endsWith("tokenization.py") || name.endsWith("config_mappings.py") || name.endsWith("numeric_api_expansion.py") || name.endsWith("calendar_csv_diff.py") || name.endsWith("argparse_extended.py") || name.endsWith("logging_extended.py") || name.endsWith("unittest_extended.py") || name.endsWith("reflection_extended.py") || name.endsWith("typed_io_and_struct_time.py") || name.endsWith("decimal_extended.py") || name.endsWith("ipaddress_extended.py") ? 120000 : 30000);
             assert.equal(first.output_list.value.join("\n"), expected, name);
             if (showcase) {
                 const supported = execFileSync(python, [path.join(root, "show_modules.py")], {encoding: "utf8"})
@@ -223,6 +228,7 @@ async function main() {
         const unprompted = path.join(temporary, "unprompted.py");
         writeFileSync(unprompted, "print(input())\n");
         await testInput(vm, unprompted, unused, [["001"], [""]]);
+        await testInput(vm, unprompted, unused, [["ALex🙂"], ["001"]], ["--presentation"]);
         writeFileSync(rejected, "async def example():\n    pass\n");
         const check = spawnSync(python, [cli, rejected, unused], {encoding: "utf8"});
         assert.equal(check.status, 1);

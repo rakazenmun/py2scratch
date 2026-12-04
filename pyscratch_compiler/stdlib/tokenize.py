@@ -1,6 +1,21 @@
-from token import *
+from token import (
+    tok_name, ISTERMINAL, ISNONTERMINAL, ISEOF, EXACT_TOKEN_TYPES, ENDMARKER, NAME, NUMBER,
+    STRING, NEWLINE, INDENT, DEDENT, LPAR, RPAR, LSQB, RSQB, COLON, COMMA, SEMI, PLUS,
+    MINUS, STAR, SLASH, VBAR, AMPER, LESS, GREATER, EQUAL, DOT, PERCENT, LBRACE, RBRACE,
+    EQEQUAL, NOTEQUAL, LESSEQUAL, GREATEREQUAL, TILDE, CIRCUMFLEX, LEFTSHIFT, RIGHTSHIFT,
+    DOUBLESTAR, PLUSEQUAL, MINEQUAL, STAREQUAL, SLASHEQUAL, PERCENTEQUAL, AMPEREQUAL,
+    VBAREQUAL, CIRCUMFLEXEQUAL, LEFTSHIFTEQUAL, RIGHTSHIFTEQUAL, DOUBLESTAREQUAL,
+    DOUBLESLASH, DOUBLESLASHEQUAL, AT, ATEQUAL, RARROW, ELLIPSIS, COLONEQUAL, EXCLAMATION,
+    OP, AWAIT, ASYNC, TYPE_IGNORE, TYPE_COMMENT, SOFT_KEYWORD, FSTRING_START,
+    FSTRING_MIDDLE, FSTRING_END, COMMENT, NL, ERRORTOKEN, ENCODING, N_TOKENS, NT_OFFSET,
+)
+from token import __all__ as _token_exports
 from collections import namedtuple as _namedtuple
 import re as _re
+
+__all__ = _token_exports + [
+    'tokenize', 'generate_tokens', 'detect_encoding', 'untokenize', 'TokenInfo',
+]
 
 TokenInfo = _namedtuple("TokenInfo", "type string start end line", module="tokenize")
 
@@ -104,9 +119,6 @@ def _quote_at(line, start):
 
 def _string_token(lines, row, start, quote):
     line = lines[row]
-    prefix = line[start:quote].lower()
-    if "f" in prefix:
-        raise NotImplementedError("f-string internals are not supported by the bundled tokenizer")
     mark = line[quote]
     width = 3 if line[quote:quote + 3] == mark * 3 else 1
     closing = mark * width
@@ -137,6 +149,153 @@ def _string_token(lines, row, start, quote):
         row += 1
         position = 0
     raise TokenError("EOF in multi-line string", (first_row + 1, start))
+
+
+def _lex_atom(line, position):
+    char = line[position]
+    if char.isidentifier():
+        stop = position + 1
+        while stop < len(line) and ("A" + line[stop]).isidentifier():
+            stop += 1
+        return NAME, stop
+    if char in "0123456789" or char == "." and position + 1 < len(line) and line[position + 1] in "0123456789":
+        match = _number.match(line, position)
+        if match is not None:
+            return NUMBER, match.end()
+    for operator in _operators:
+        if line.startswith(operator, position):
+            return OP, position + len(operator)
+    return ERRORTOKEN, position + 1
+
+
+def _expression_token(lines, row, position):
+    line = lines[row]
+    quote = _quote_at(line, position)
+    if quote >= 0:
+        if "f" in line[position:quote].lower():
+            return _fstring(lines, row, position, quote)
+        value, end_row, end_column, physical = _string_token(lines, row, position, quote)
+        token = TokenInfo(STRING, value, (row + 1, position), (end_row + 1, end_column), physical)
+        return [token], end_row, end_column
+    kind, end_column = _lex_atom(line, position)
+    if kind == ERRORTOKEN:
+        raise TokenError("invalid token", (row + 1, position))
+    token = TokenInfo(kind, line[position:end_column], (row + 1, position), (row + 1, end_column), line)
+    return [token], row, end_column
+
+
+def _fstring(lines, row, start, quote):
+    line = lines[row]
+    mark = line[quote]
+    closing = mark * (3 if line[quote:quote + 3] == mark * 3 else 1)
+    raw = "r" in line[start:quote].lower()
+    position = quote + len(closing)
+    tokens = [TokenInfo(FSTRING_START, line[start:position], (row + 1, start), (row + 1, position), line)]
+    row, position = _fstring_text(lines, row, position, closing, raw, False, tokens)
+    return tokens, row, position
+
+
+def _fstring_text(lines, row, position, closing, raw, format_spec, tokens):
+    start_row, start_column = row, position
+    value = ""
+    while row < len(lines):
+        line = lines[row]
+        if position >= len(line):
+            row += 1
+            position = 0
+            continue
+        char = line[position]
+        end = (row + 1, position)
+        start = (start_row + 1, start_column)
+        closes_string = not format_spec and line.startswith(closing, position)
+        escaped_brace = not format_spec and char in "{}" and line[position:position + 2] == char * 2
+        if escaped_brace:
+            tokens.append(TokenInfo(FSTRING_MIDDLE, value + char, start, (row + 1, position + 1),
+                                    "".join(lines[start_row:row + 1])))
+            position += 2
+            start_row, start_column = row, position
+            value = ""
+        elif closes_string or char in "{}":
+            if value or format_spec:
+                tokens.append(TokenInfo(FSTRING_MIDDLE, value, start, end, "".join(lines[start_row:row + 1])))
+            if closes_string:
+                position += len(closing)
+                tokens.append(TokenInfo(FSTRING_END, closing, end, (row + 1, position), line))
+                return row, position
+            if char == "}" and not format_spec:
+                raise TokenError("single closing brace in f-string", end)
+            tokens.append(TokenInfo(OP, char, end, (row + 1, position + 1), line))
+            if char == "}":
+                return row, position + 1
+            row, position = _fstring_field(lines, row, position + 1, closing, raw, tokens)
+            start_row, start_column = row, position
+            value = ""
+        elif char == "\\" and position + 1 < len(line):
+            stop = position + 1
+            after = line[stop]
+            if after == "N" and not raw and line[stop + 1:stop + 2] == "{":
+                finish = line.find("}", stop + 2)
+                if finish != -1:
+                    position = finish + 1
+                    value += line[stop - 1:position]
+                    tokens.append(TokenInfo(FSTRING_MIDDLE, value, start, (row + 1, position),
+                                            "".join(lines[start_row:row + 1])))
+                    start_row, start_column = row, position
+                    value = ""
+                    continue
+            elif after in ("\\", "\n", "\r", closing[0]):
+                stop += 1
+                if after == "\r" and line[stop:stop + 1] == "\n":
+                    stop += 1
+            value += line[position:stop]
+            position = stop
+        else:
+            if char in "\r\n" and len(closing) == 1 and not format_spec:
+                raise TokenError("unterminated f-string literal", start)
+            value += char
+            position += 1
+    raise TokenError("EOF in f-string", (start_row + 1, start_column))
+
+
+def _fstring_field(lines, row, position, closing, raw, tokens):
+    brackets = []
+    while row < len(lines):
+        line = lines[row]
+        if position >= len(line):
+            row += 1
+            position = 0
+            continue
+        char = line[position]
+        if char in " \t\f":
+            position += 1
+            continue
+        start = (row + 1, position)
+        if char in ":}" and not brackets:
+            tokens.append(TokenInfo(OP, char, start, (row + 1, position + 1), line))
+            if char == ":":
+                return _fstring_text(lines, row, position + 1, closing, raw, True, tokens)
+            return row, position + 1
+        if char == "#" or char in "\r\n":
+            stop = len(line.rstrip("\r\n")) if char == "#" else len(line)
+            tokens.append(TokenInfo(COMMENT if char == "#" else NL, line[position:stop],
+                                    start, (row + 1, stop), line))
+            position = stop
+            continue
+        if char == "\\" and line[position:] in ("\\\n", "\\\r\n"):
+            row += 1
+            position = 0
+            continue
+        items, row, position = _expression_token(lines, row, position)
+        if len(items) == 1 and items[0].type == OP:
+            operator = items[0].string
+            if operator in ("(", "[", "{"):
+                brackets.append(operator)
+            elif operator in (")", "]", "}"):
+                if not brackets or {"(": ")", "[": "]", "{": "}"}[brackets[-1]] != operator:
+                    raise TokenError("unmatched bracket in f-string", start)
+                brackets.pop()
+        tokens.extend(items)
+    raise TokenError("EOF in f-string expression", (row + 1, 0))
 
 
 def _generate(lines):
@@ -190,35 +349,18 @@ def _generate(lines):
                 continued = True
                 break
             else:
-                quote = _quote_at(line, position)
-                if quote >= 0:
-                    value, row, position, physical = _string_token(lines, row, position, quote)
-                    yield TokenInfo(STRING, value, (first_row + 1, start), (row + 1, position), physical)
-                    line = lines[row]
-                    continue
-                if char.isidentifier():
-                    position += 1
-                    while position < len(line) and ("A" + line[position]).isidentifier():
-                        position += 1
-                    kind = NAME
-                elif char in "0123456789" or char == "." and position + 1 < len(line) and line[position + 1] in "0123456789":
-                    match = _number.match(line, position)
-                    if match is None:
-                        raise TokenError("invalid numeric token", (row + 1, position))
-                    position = match.end()
-                    kind = NUMBER
-                else:
-                    operator = next((op for op in _operators if line.startswith(op, position)), None)
-                    if operator is None:
-                        raise TokenError("invalid token", (row + 1, position))
-                    position += len(operator)
-                    kind = OP
+                items, row, position = _expression_token(lines, row, position)
+                if len(items) == 1 and items[0].type == OP:
+                    operator = items[0].string
                     if operator in ("(", "[", "{"):
                         brackets.append(operator)
                     elif operator in (")", "]", "}"):
                         if not brackets or {"(": ")", "[": "]", "{": "}"}[brackets[-1]] != operator:
                             raise TokenError("unmatched bracket", (row + 1, start))
                         brackets.pop()
+                yield from items
+                line = lines[row]
+                continue
             yield TokenInfo(kind, line[start:position], (first_row + 1, start), (row + 1, position), physical)
         if not emitted_newline and not continued and not brackets:
             yield TokenInfo(NEWLINE, "", (row + 1, len(line)), (row + 1, len(line) + 1), "")
@@ -243,6 +385,26 @@ def tokenize(readline):
     yield from _generate([line.decode(decode) for line in lines])
 
 
+def _escape_fstring_braces(value):
+    output = []
+    named = False
+    for index, char in enumerate(value):
+        if char == "{":
+            end = index - 1
+            start = end
+            while start > 0 and value[start - 1] == "\\":
+                start -= 1
+            named = end >= 0 and value[end] == "N" and (end - start) % 2 != 0
+            if not named:
+                output.append(char)
+        elif char == "}":
+            if not named:
+                output.append(char)
+            named = False
+        output.append(char)
+    return "".join(output)
+
+
 def untokenize(iterable):
     tokens = list(iterable)
     encoding = None
@@ -250,6 +412,9 @@ def untokenize(iterable):
     row, column = 1, 0
     indent = []
     pair_mode = any(len(token) == 2 for token in tokens)
+    in_fstring = 0
+    previous_type = None
+    previous_value = ""
     for token in tokens:
         kind, value = token[0], token[1]
         if kind == ENCODING:
@@ -260,16 +425,31 @@ def untokenize(iterable):
         if pair_mode:
             if kind == INDENT:
                 indent.append(value)
-            elif kind == DEDENT:
+                continue
+            if kind == DEDENT:
                 indent.pop()
-            elif kind in (NEWLINE, NL):
-                output = output.rstrip(" ") + value
+                continue
+            if kind == FSTRING_START:
+                in_fstring += 1
+            elif kind == FSTRING_END:
+                in_fstring -= 1
+            elif kind == FSTRING_MIDDLE:
+                value = _escape_fstring_braces(value)
+            if kind in (NEWLINE, NL):
+                output += value
                 column = 0
             else:
                 if column == 0 and indent:
                     output += indent[-1]
-                output += value + " "
-                column += len(value) + 1
+                if kind in (STRING, FSTRING_START) and previous_type in (STRING, FSTRING_END):
+                    output += " "
+                if in_fstring and kind == OP and value in "{}" and previous_value == value:
+                    output += " "
+                if kind in (NAME, NUMBER):
+                    value += " "
+                output += value
+                column += len(value)
+            previous_type, previous_value = kind, value
             continue
         if kind == DEDENT:
             continue
@@ -279,8 +459,13 @@ def untokenize(iterable):
             row, column = target_row, 0
         if target_column > column:
             output += " " * (target_column - column)
+        end_row, end_column = token[3]
+        if kind == FSTRING_MIDDLE and ("{" in value or "}" in value):
+            value = _escape_fstring_braces(value)
+            last_line = value.split("\n")[-1]
+            end_column += last_line.count("{{") + last_line.count("}}")
         output += value
-        row, column = token[3]
+        row, column = end_row, end_column
         if kind in (NEWLINE, NL) and value.endswith("\n"):
             row, column = row + 1, 0
     return output if encoding is None else output.encode(encoding)

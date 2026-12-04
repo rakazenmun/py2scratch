@@ -93,6 +93,9 @@ FunctionType = LambdaType = function
 MethodType = method
 GeneratorType = generator
 ModuleType = module
+CodeType = code
+FrameType = frame
+MethodDescriptorType = method_descriptor
 BuiltinFunctionType = BuiltinMethodType = builtin_function_or_method
 
 

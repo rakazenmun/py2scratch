@@ -29,7 +29,7 @@ EXCEPTIONS = {
     "FutureWarning": "Warning", "ImportWarning": "Warning", "UnicodeWarning": "Warning",
     "ResourceWarning": "Warning", "BytesWarning": "Warning",
 }
-BUILTIN_TYPES = ("bool", "int", "float", "str", "list", "tuple", "set", "dict", "range", "bytes", "slice", "type", "NoneType", "function", "method", "generator", "module", "builtin_function_or_method", "NotImplementedType")
+BUILTIN_TYPES = ("bool", "int", "float", "str", "list", "tuple", "set", "dict", "range", "bytes", "slice", "type", "NoneType", "function", "method", "generator", "module", "builtin_function_or_method", "NotImplementedType", "code", "frame", "method_descriptor")
 NATIVES = (*BUILTIN_TYPES, "print", "len", "iter", "next", "abs", "isinstance", "issubclass", "super",
            "staticmethod", "classmethod", "property")
 METHODS = {
@@ -77,6 +77,15 @@ def compact_string_encoding(value):
     return "u" + string_encoding(value)
 
 
+REFLECTION_ATTRIBUTES = (
+    "__code__", "__file__", "co_name", "co_qualname", "co_filename", "co_firstlineno",
+    "co_argcount", "co_posonlyargcount", "co_kwonlyargcount", "co_flags", "co_varnames",
+    "co_names", "co_freevars", "co_cellvars", "f_back", "f_code", "f_globals", "f_locals",
+    "f_builtins", "f_lasti", "f_lineno", "gi_code", "gi_frame", "gi_running", "gi_suspended",
+    "gi_yieldfrom",
+)
+
+
 class ScratchRuntime:
     def __init__(self, program, *, keep_runtime_state=True):
         self.program = program
@@ -93,6 +102,9 @@ class ScratchRuntime:
         self.uses_chr = "chr" in program.symbols
         referenced = set(program.symbols)
         referenced.update(entry[1] for entry in program.constants if entry[0] == "str")
+        self.reflect_all_regions = "inspect" in program.module_ids or bool(
+            referenced.intersection(REFLECTION_ATTRIBUTES)
+        )
         self.uses_case = bool(referenced.intersection(CASE_METHODS))
         self.uses_text_masks = self.uses_case or bool(referenced.intersection((*TEXT_MASKS, *CASED_PREDICATES, "isidentifier")))
         self.stdin_constant = program.constant(program.stdin) if program.stdin is not None else 0
@@ -116,6 +128,7 @@ class ScratchRuntime:
                                 "ceil": "__ceil__", "trunc": "__trunc__", "annotations": "__annotations__",
                                 "bases": "__bases__", "mro": "__mro__", "class_getitem": "__class_getitem__",
                                 "generic_alias": "_GenericAlias", "type_union": "_type_union",
+                                "origin": "__origin__", "orig_bases": "__orig_bases__",
                                 "namedtuple_fields": "_fields", "namedtuple_defaults": "_field_defaults",
                                 "namedtuple_class": "_namedtuple_class",
                                 "slice_start": "start", "slice_stop": "stop", "slice_step": "step",
@@ -139,6 +152,10 @@ class ScratchRuntime:
                                 "enum_contains": "_enum_contains", "enum_bool": "_enum_bool",
                                 "enum_name": "_name_", "enum_value": "_value_", "factory_call": "_pyscratch_factory", "protocol_attrs": "_pyscratch_protocol_attrs", "protocol_marker": "_is_protocol"}.items()
         }
+        self.init_symbols.update({
+            f"_reflect_{name.strip('_')}": program.symbol(name)
+            for name in REFLECTION_ATTRIBUTES
+        })
         self.init_symbols["_sys_module_id"] = program.module_ids.get("sys", 0)
         self.init_symbols["_stdin_constant"] = self.stdin_constant
         self.init_symbols["_stdin_binary_constant"] = (
@@ -186,6 +203,10 @@ class ScratchRuntime:
         data["module_files"] = [program.regions[region - 1].filename for _, region in program.module_regions]
         data["module_file_constants"] = [program.constant(value) for value in data["module_files"]]
         data["module_entries"] = [program.regions[region - 1].entry for _, region in program.module_regions]
+        data["module_region_ids"] = [region for _, region in program.module_regions]
+        embed_sources = "inspect" in program.module_ids
+        data["module_sources"] = [program.constant(source) if embed_sources and source is not None else 0
+                                  for source in program.module_sources]
         data["loaded_modules"] = [0] * len(program.module_regions)
         data["function_name_symbols"] = [program.symbol(region.name) if region.name else 0 for region in program.regions]
         data["region_parent"] = [region.parent_region for region in program.regions]
@@ -211,16 +232,17 @@ class ScratchRuntime:
             data["param_names"].extend(program.symbol(name) for name in region.parameter_names)
             defaults = {param: len(region.defaults) - index for index, param in enumerate(region.defaults)}
             data["param_defaults"].extend(defaults.get(index, 0) for index in range(len(region.parameter_names)))
+        self.fill_reflection()
         data["call_keywords"] = program.call_keywords
         data["exception_names"] = list(EXCEPTIONS)
         data["exception_symbols"] = [program.symbol(name) for name in EXCEPTIONS]
         data["exception_parents"] = [list(EXCEPTIONS).index(parent) + 1 if parent else 0 for parent in EXCEPTIONS.values()]
         natives = (*NATIVES, "input", "getattr", "hasattr", "setattr", "delattr", "_default_setattr", "_default_delattr", "callable", "chr", "ord",
                    "id", "_render_scalar", "_plain_instance", "_instance_fields", "_object_kind",
-                   "_is_type", "_mark_namedtuple", "_function_details",
+                   "_is_type", "_mark_namedtuple", "_structseq_new", "_structseq_tail", "_function_details",
                    "_split_whitespace", "_pack_bytes", "_native_stdout", "_raw_print", "_current_exception",
-                   "_loaded_modules", "_function_metadata", "_enum_allocate", "_enum_base")
-        data["object_kind_names"] = ["none", "bool", "int", "float", "str", "bytes", "list", "tuple", "dict",
+                   "_loaded_modules", "_function_metadata", "_source_metadata", "_closure_bindings", "_enum_allocate", "_enum_base")
+        data["object_kind_names"] = ["code", "frame", "none", "bool", "int", "float", "str", "bytes", "list", "tuple", "dict",
                                      "set", "range", "instance", "class", "exception_type", "module",
                                      "function", "method", "native", "native_method", "native_descriptor", "generator",
                                      "iterator", "view", "slice", "super", "property", "classmethod", "staticmethod"]
@@ -264,6 +286,7 @@ class ScratchRuntime:
         whitespace = "".join(chr(code) for code in range(0x3001) if chr(code).isspace())
         data["whitespace_characters"] = [whitespace, string_encoding(whitespace)]
         self.init_symbols["_sym_object"] = program.symbol("object")
+        self.init_symbols["_builtin_region"] = program.builtin_region
         self.init_symbols["_builtin_entry"] = program.regions[program.builtin_region - 1].entry
         data["collector_names"] = ["list", "tuple", "dict", "set"]
         data["collector_symbols"] = [
@@ -291,6 +314,71 @@ class ScratchRuntime:
         elif self.uses_chr:
             data["input_tables"] = ["", "", utf16_units()]
 
+    def fill_reflection(self):
+        program = self.program
+        data = self.data
+        symbols = {index: name for name, index in program.symbols.items()}
+        addresses = [region.entry - 1 for region in program.regions] + [len(program.code)]
+        parents = {id(region.scope): index for index, region in enumerate(program.regions)}
+        cells = [set() for region in program.regions]
+        rows = []
+        for index, region in enumerate(program.regions):
+            bindings = {}
+            attributes = {}
+            locals_in_order = {}
+            include_bindings = self.reflect_all_regions or not region.filename.startswith("<")
+            instructions = program.code[addresses[index]:addresses[index + 1]] if include_bindings else ()
+            for operation, name, depth, _, _ in instructions:
+                if operation in {"LOAD", "STORE", "DELETE"} and not symbols[name].startswith("$"):
+                    if depth == 0:
+                        locals_in_order[name] = None
+                    else:
+                        bindings.setdefault(name, depth)
+                        if depth > 0:
+                            parent = region.scope
+                            for _ in range(depth):
+                                parent = parent.parent
+                            cells[parents[id(parent)]].add(name)
+                elif operation in {"GET_ATTR", "SET_ATTR", "DEL_ATTR", "IMPORT_MEMBER"}:
+                    attributes[name] = None
+            arguments = [program.symbol(name) for name in
+                         (*region.parameter_names, region.vararg, region.varkw) if name]
+            local_names = list(dict.fromkeys(arguments + list(locals_in_order)))
+            free_names = sorted((name for name, depth in bindings.items() if depth > 0), key=symbols.get)
+            names = list(dict.fromkeys([name for name, depth in bindings.items() if depth <= 0] + list(attributes)))
+            rows.append((arguments, local_names, free_names, names, bindings, attributes))
+        data["region_first_line"] = [region.first_line for region in program.regions]
+        data["region_last_line"] = [region.last_line for region in program.regions]
+        data["region_file_constants"] = [program.constant(region.filename) for region in program.regions]
+        data["region_flags"] = [
+            3 | (4 if region.vararg else 0) | (8 if region.varkw else 0)
+            | (16 if region.scope.parent and region.scope.parent.kind == "function" else 0)
+            | (32 if region.scope.bindings.generator else 0)
+            if region.scope.kind == "function" else 0
+            for region in program.regions
+        ]
+        for field in ("varnames", "freevars", "names", "cellvars", "bindings"):
+            data[f"reflection_{field}_starts"] = []
+            data[f"reflection_{field}_lengths"] = []
+            data[f"reflection_{field}"] = []
+        data["reflection_binding_depth"] = []
+        for index, (arguments, local_names, free_names, names, bindings, attributes) in enumerate(rows):
+            cell_names = [name for name in arguments if name in cells[index]]
+            cell_names.extend(sorted(cells[index] - set(arguments), key=symbols.get))
+            local_names = [name for name in local_names if name in arguments or name not in cells[index]]
+            global_or_free = {name: depth for name, depth in bindings.items()}
+            for name in attributes:
+                global_or_free.setdefault(name, -3)
+            for field, names_for_region in (
+                ("varnames", local_names), ("freevars", free_names), ("names", names),
+                ("cellvars", cell_names), ("bindings", list(global_or_free)),
+            ):
+                values = data[f"reflection_{field}"]
+                data[f"reflection_{field}_starts"].append(len(values) + 1)
+                data[f"reflection_{field}_lengths"].append(len(names_for_region))
+                values.extend(names_for_region)
+            data["reflection_binding_depth"].extend(global_or_free.values())
+
     def dispatch_lines(self, operations):
         if len(operations) == 1:
             return [f"_op_{operations[0].lower()}()"]
@@ -304,7 +392,8 @@ class ScratchRuntime:
         definitions = []
         names = ("vm_core", "vm_values", "vm_integers", "vm_calls", "vm_builtins",
                  "vm_dispatch", "vm_heap", "vm_input", "vm_protocols", "vm_sequences", "vm_number_parsing",
-                 "vm_random", "vm_special_values", "vm_text", "vm_types", "vm_portable", "vm_descriptors", "vm_enum")
+                 "vm_random", "vm_special_values", "vm_text", "vm_types", "vm_portable", "vm_descriptors", "vm_enum",
+                 "vm_reflection")
         for name in names:
             source = (TEMPLATE_DIRECTORY / f"{name}.scratchpy").read_text(encoding="utf-8")
             definitions.extend(ast.parse(source, filename=name).body)
@@ -430,6 +519,6 @@ def _bootstrap():
     while _boot_index <= _length("loaded_modules"):
         _replace("loaded_modules", _boot_index, 0)
         _boot_index = _boot_index + 1
-    _new_frame(_builtins, _builtins, _builtin_entry, "bootstrap", 0)
+    _new_frame(_builtins, _builtins, _builtin_entry, "bootstrap", 0, _builtin_region)
     _frame = _result
 """

@@ -306,6 +306,11 @@ class date:
             year += 1
         return _IsoCalendarDate(year, (ordinal - _week_one(year)) // 7 + 1, self.isoweekday())
 
+    def timetuple(self):
+        from time import struct_time
+        return struct_time((self.year, self.month, self.day, 0, 0, 0,
+                            self.weekday(), self.toordinal() - date(self.year, 1, 1).toordinal() + 1, -1))
+
     def isoformat(self):
         return _date_iso(*self._parts())
 

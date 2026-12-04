@@ -1,4 +1,4 @@
-from inspect import getmembers as _getmembers
+from _reflection_members import getmembers as _getmembers
 import re as _re
 import sys as _sys
 import time as _time

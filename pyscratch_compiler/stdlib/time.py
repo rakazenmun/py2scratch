@@ -1,13 +1,77 @@
 from math import floor as _floor
 from datetime import datetime as _datetime, timedelta as _timedelta, timezone as _timezone
-from collections import namedtuple as _namedtuple
 
-_struct_time = _namedtuple("struct_time", "tm_year tm_mon tm_mday tm_hour tm_min tm_sec tm_wday tm_yday tm_isdst", module="time")
+
+class struct_time:
+    n_fields = 11
+    n_sequence_fields = 9
+    n_unnamed_fields = 0
+    _fields = ('tm_year', 'tm_mon', 'tm_mday', 'tm_hour', 'tm_min', 'tm_sec', 'tm_wday', 'tm_yday', 'tm_isdst')
+    _field_defaults = {}
+    count = tuple.count
+    index = tuple.index
+
+    @property
+    def tm_year(self):
+        return self[0]
+
+    @property
+    def tm_mon(self):
+        return self[1]
+
+    @property
+    def tm_mday(self):
+        return self[2]
+
+    @property
+    def tm_hour(self):
+        return self[3]
+
+    @property
+    def tm_min(self):
+        return self[4]
+
+    @property
+    def tm_sec(self):
+        return self[5]
+
+    @property
+    def tm_wday(self):
+        return self[6]
+
+    @property
+    def tm_yday(self):
+        return self[7]
+
+    @property
+    def tm_isdst(self):
+        return self[8]
+
+    @property
+    def tm_zone(self):
+        return _structseq_tail(self)[0]
+
+    @property
+    def tm_gmtoff(self):
+        return _structseq_tail(self)[1]
+
+    def __repr__(self):
+        return "time.struct_time(" + ", ".join(name + "=" + repr(value) for name, value in zip(self._fields, self)) + ")"
+
+    __str__ = __repr__
+
+
+def _make_struct_time(sequence, /):
+    values = tuple(sequence)
+    if not 9 <= len(values) <= 11:
+        raise TypeError("time.struct_time requires a 9 to 11 element sequence")
+    extras = values[9:] + (None,) * (11 - len(values))
+    return _structseq_new(struct_time, values[:9], extras)
+
+
+_mark_namedtuple(struct_time)
+struct_time._pyscratch_factory = _make_struct_time
 _epoch = _datetime(1970, 1, 1, tzinfo=_timezone.utc)
-
-
-def struct_time(sequence):
-    return _struct_time(*sequence)
 
 
 def time_ns():
@@ -26,15 +90,24 @@ def sleep(secs, /):
     _sleep(secs)
 
 
-def gmtime(seconds=None, /):
+def _utc_time(seconds, zone):
     seconds = time() if seconds is None else seconds
     value = _epoch + _timedelta(seconds=_floor(seconds))
-    return _struct_time(value.year, value.month, value.day, value.hour, value.minute, value.second,
-                        value.weekday(), value.toordinal() - _datetime(value.year, 1, 1).toordinal() + 1, 0)
+    return struct_time((value.year, value.month, value.day, value.hour, value.minute, value.second,
+                        value.weekday(), value.toordinal() - _datetime(value.year, 1, 1).toordinal() + 1, 0, zone, 0))
+
+
+def gmtime(seconds=None, /):
+    return _utc_time(seconds, "GMT")
 
 
 def _datetime_from_tuple(value):
-    return _datetime(value[0], value[1], value[2], value[3], value[4], value[5])
+    offset = getattr(value, "tm_gmtoff", None)
+    zone = getattr(value, "tm_zone", None)
+    tz = None
+    if offset is not None:
+        tz = _timezone(_timedelta(seconds=offset)) if zone is None else _timezone(_timedelta(seconds=offset), zone)
+    return _datetime(value[0], value[1], value[2], value[3], value[4], value[5], tzinfo=tz)
 
 
 def asctime(t=None, /):
@@ -55,7 +128,7 @@ CLOCK_MONOTONIC = 1
 
 
 def localtime(seconds=None, /):
-    return gmtime(seconds)
+    return _utc_time(seconds, "UTC")
 
 
 def ctime(seconds=None, /):
@@ -70,7 +143,9 @@ def mktime(t, /):
 
 def strptime(string, format="%a %b %d %H:%M:%S %Y", /):
     parsed = _datetime.strptime(string, format)
-    return parsed.timetuple()
+    offset = parsed.utcoffset()
+    zone = parsed.tzname() if "%Z" in format else None
+    return struct_time(tuple(parsed.timetuple()) + (zone, int(offset.total_seconds()) if offset is not None else None))
 
 
 def tzset():

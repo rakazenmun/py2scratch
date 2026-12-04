@@ -2,6 +2,7 @@
 import ast
 import importlib
 import inspect
+import sys
 from pathlib import Path
 
 from pyscratch_compiler.python_bytecode import STDLIB, NATIVE_EXPORTS
@@ -74,6 +75,8 @@ def report():
     a, b, c, d = [sum(row[index] for row in rows.values()) for index in range(4)]
     lines = [
         "# API coverage",
+        "",
+        f"Reference implementation is {sys.implementation.name} {sys.version.split()[0]} on {sys.platform}.",
         "",
         f"- Declared module-level names: **{a}/{b} ({a/b:.1%})**.",
         f"- Declared class members: **{c}/{d} ({c/d:.1%})**.",

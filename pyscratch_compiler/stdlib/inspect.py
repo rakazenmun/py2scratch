@@ -1,4 +1,7 @@
 from types import MappingProxyType as _MappingProxyType
+from _enum import IntFlag as _IntFlag
+from collections import namedtuple as _namedtuple
+from _reflection_members import _members, getmembers as _getmembers
 
 
 def isclass(object):
@@ -26,35 +29,15 @@ def isgenerator(object):
 
 
 def isroutine(object):
-    return isfunction(object) or ismethod(object) or isbuiltin(object)
+    return isfunction(object) or ismethod(object) or isbuiltin(object) or ismethoddescriptor(object)
 
 
 def getmro(cls):
     return cls.__mro__
 
 
-def _members(object):
-    attributes = {}
-    if isclass(object) and hasattr(object, "__mro__"):
-        for base in reversed(object.__mro__):
-            attributes.update(_instance_fields(base))
-    elif _object_kind(object) == "instance":
-        for base in reversed(type(object).__mro__):
-            attributes.update(_instance_fields(base))
-    attributes.update(_instance_fields(object))
-    return attributes
-
-
 def getmembers(object, predicate=None):
-    result = []
-    for name in sorted(_members(object)):
-        try:
-            value = getattr(object, name)
-        except AttributeError:
-            continue
-        if predicate is None or predicate(value):
-            result.append((name, value))
-    return result
+    return _getmembers(object, predicate)
 
 
 def getmembers_static(object, predicate=None):
@@ -120,8 +103,39 @@ class Parameter:
             raise ValueError("invalid parameter kind")
         if kind in (2, 4) and default is not _empty:
             raise ValueError("variadic parameters cannot have defaults")
-        self.name, self.kind = name, kind
-        self.default, self.annotation = default, annotation
+        if not isinstance(name, str):
+            raise TypeError("name must be a string")
+        if name.startswith(".") and name[1:].isdigit() and kind == self.POSITIONAL_OR_KEYWORD:
+            name = "implicit" + name[1:]
+            kind = self.POSITIONAL_ONLY
+        if not name.isidentifier():
+            raise ValueError("invalid parameter name")
+        self._name, self._kind = name, kind
+        self._default, self._annotation = default, annotation
+
+    @property
+    def name(self):
+        return self._name
+
+    @property
+    def kind(self):
+        return self._kind
+
+    @property
+    def default(self):
+        return self._default
+
+    @property
+    def annotation(self):
+        return self._annotation
+
+    def __eq__(self, other):
+        if not isinstance(other, Parameter):
+            return NotImplemented
+        return (self.name, self.kind, self.default, self.annotation) == (other.name, other.kind, other.default, other.annotation)
+
+    def __hash__(self):
+        return hash((self.name, self.kind, self.default, self.annotation))
 
     def __str__(self):
         prefix = "*" if self.kind == 2 else "**" if self.kind == 4 else ""
@@ -144,8 +158,20 @@ class Parameter:
 
 class BoundArguments:
     def __init__(self, signature, arguments):
-        self.signature = signature
-        self.arguments = arguments
+        self._signature = signature
+        self._arguments = arguments
+
+    @property
+    def signature(self):
+        return self._signature
+
+    @property
+    def arguments(self):
+        return self._arguments
+
+    @arguments.setter
+    def arguments(self, value):
+        self._arguments = value
 
     def apply_defaults(self):
         values = {}
@@ -194,8 +220,21 @@ class Signature:
     empty = _empty
 
     def __init__(self, parameters=None, *, return_annotation=_empty):
-        self.parameters = _MappingProxyType({parameter.name: parameter for parameter in (parameters if parameters is not None else ())})
-        self.return_annotation = return_annotation
+        self._parameters = _MappingProxyType({parameter.name: parameter for parameter in (parameters if parameters is not None else ())})
+        self._return_annotation = return_annotation
+
+    @property
+    def parameters(self):
+        return self._parameters
+
+    @property
+    def return_annotation(self):
+        return self._return_annotation
+
+    @classmethod
+    def from_callable(cls, obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=False):
+        result = signature(obj, follow_wrapped=follow_wrapped, globals=globals, locals=locals, eval_str=eval_str)
+        return cls(result.parameters.values(), return_annotation=result.return_annotation)
 
     def __str__(self):
         parts = []
@@ -222,7 +261,7 @@ class Signature:
         return "<Signature " + str(self) + ">"
 
     def replace(self, *, parameters=_missing, return_annotation=_missing):
-        return Signature(self.parameters.values() if parameters is _missing else parameters,
+        return type(self)(self.parameters.values() if parameters is _missing else parameters,
                          return_annotation=self.return_annotation if return_annotation is _missing else return_annotation)
 
     def _bind(self, args, kwargs, partial):
@@ -269,7 +308,26 @@ def signature(obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=F
                 raise ValueError("wrapper loop")
             visited.add(id(obj))
             obj = obj.__wrapped__
+    explicit = getattr(obj, "__signature__", None)
+    if explicit is not None:
+        if not isinstance(explicit, Signature):
+            raise TypeError("__signature__ must be a Signature")
+        return explicit
+    drop_first = False
+    if isclass(obj):
+        initializer = getattr(obj, "__init__", None)
+        if initializer is None:
+            raise ValueError("no portable signature for this class")
+        obj = initializer
+        drop_first = True
+    elif not (isfunction(obj) or ismethod(obj)):
+        target = getattr(obj, "__call__", None)
+        if not ismethod(target):
+            raise ValueError("no portable signature for this callable")
+        obj = target
     rows, annotations = _function_details(obj)
+    if drop_first:
+        rows = rows[1:]
     if eval_str:
         annotations = get_annotations(obj, globals=globals, locals=locals, eval_str=True)
     parameters = [Parameter(name, kind, default=value if present else _empty, annotation=annotations.get(name, _empty))
@@ -277,9 +335,108 @@ def signature(obj, *, follow_wrapped=True, globals=None, locals=None, eval_str=F
     return Signature(parameters, return_annotation=annotations.get("return", _empty))
 
 
-from collections import namedtuple as _namedtuple
-FullArgSpec = _namedtuple("FullArgSpec", "args varargs varkw defaults kwonlyargs kwonlydefaults annotations", module="inspect")
-ArgInfo = _namedtuple("ArgInfo", "args varargs keywords locals", module="inspect")
+
+
+def _tuple_field(index):
+    return property(lambda self: self[index])
+
+
+class _RecordMethods:
+    count = tuple.count
+    index = tuple.index
+
+
+class FullArgSpec(_namedtuple("FullArgSpec", "args varargs varkw defaults kwonlyargs kwonlydefaults annotations", module="inspect"), _RecordMethods):
+    args = _tuple_field(0)
+    varargs = _tuple_field(1)
+    varkw = _tuple_field(2)
+    defaults = _tuple_field(3)
+    kwonlyargs = _tuple_field(4)
+    kwonlydefaults = _tuple_field(5)
+    annotations = _tuple_field(6)
+
+
+class ArgInfo(_namedtuple("ArgInfo", "args varargs keywords locals", module="inspect"), _RecordMethods):
+    args = _tuple_field(0)
+    varargs = _tuple_field(1)
+    keywords = _tuple_field(2)
+    locals = _tuple_field(3)
+
+
+class Arguments(_namedtuple("Arguments", "args varargs varkw", module="inspect"), _RecordMethods):
+    args = _tuple_field(0)
+    varargs = _tuple_field(1)
+    varkw = _tuple_field(2)
+
+
+class Attribute(_namedtuple("Attribute", "name kind defining_class object", module="inspect"), _RecordMethods):
+    name = _tuple_field(0)
+    kind = _tuple_field(1)
+    defining_class = _tuple_field(2)
+    object = _tuple_field(3)
+
+
+class ClosureVars(_namedtuple("ClosureVars", "nonlocals globals builtins unbound", module="inspect"), _RecordMethods):
+    nonlocals = _tuple_field(0)
+    globals = _tuple_field(1)
+    builtins = _tuple_field(2)
+    unbound = _tuple_field(3)
+
+
+class FrameInfo(_namedtuple("FrameInfo", "frame filename lineno function code_context index", module="inspect"), _RecordMethods):
+    frame = _tuple_field(0)
+    filename = _tuple_field(1)
+    lineno = _tuple_field(2)
+    function = _tuple_field(3)
+    code_context = _tuple_field(4)
+    index = _tuple_field(5)
+
+
+class Traceback(_namedtuple("Traceback", "filename lineno function code_context index", module="inspect"), _RecordMethods):
+    filename = _tuple_field(0)
+    lineno = _tuple_field(1)
+    function = _tuple_field(2)
+    code_context = _tuple_field(3)
+    index = _tuple_field(4)
+
+
+class BufferFlags(_IntFlag):
+    SIMPLE = 0
+    WRITABLE = 1
+    FORMAT = 4
+    ND = 8
+    STRIDES = 24
+    C_CONTIGUOUS = 56
+    F_CONTIGUOUS = 88
+    ANY_CONTIGUOUS = 152
+    INDIRECT = 280
+    CONTIG = 9
+    CONTIG_RO = 8
+    STRIDED = 25
+    STRIDED_RO = 24
+    RECORDS = 29
+    RECORDS_RO = 28
+    FULL = 285
+    FULL_RO = 284
+    READ = 256
+    WRITE = 512
+
+
+CO_ASYNC_GENERATOR = 512
+CO_COROUTINE = 128
+CO_GENERATOR = 32
+CO_ITERABLE_COROUTINE = 256
+CO_NESTED = 16
+CO_NEWLOCALS = 2
+CO_NOFREE = 64
+CO_OPTIMIZED = 1
+CO_VARARGS = 4
+CO_VARKEYWORDS = 8
+GEN_CLOSED = 'GEN_CLOSED'
+GEN_CREATED = 'GEN_CREATED'
+GEN_RUNNING = 'GEN_RUNNING'
+GEN_SUSPENDED = 'GEN_SUSPENDED'
+TPFLAGS_IS_ABSTRACT = 1048576
 
 
 def isgeneratorfunction(obj):
@@ -307,7 +464,7 @@ def isawaitable(obj):
 
 
 def isframe(obj):
-    return False
+    return _object_kind(obj) == "frame"
 
 
 def istraceback(obj):
@@ -315,15 +472,19 @@ def istraceback(obj):
 
 
 def iscode(obj):
-    return False
+    return _object_kind(obj) == "code"
 
 
 def ismethoddescriptor(obj):
-    return _object_kind(obj) == "native_method" and not hasattr(obj, "__self__")
+    if isclass(obj) or isfunction(obj) or ismethod(obj):
+        return False
+    if _object_kind(obj) == "native_descriptor":
+        return True
+    return hasattr(type(obj), "__get__") and not hasattr(type(obj), "__set__")
 
 
 def isdatadescriptor(obj):
-    return hasattr(type(obj), "__set__") or hasattr(type(obj), "__delete__") or isinstance(obj, property)
+    return hasattr(type(obj), "__set__") or hasattr(type(obj), "__delete__") or _object_kind(obj) == "property"
 
 
 def isgetsetdescriptor(obj):
@@ -466,11 +627,255 @@ def getclasstree(classes, unique=False):
                 roots.append(base)
             if unique and base in classes:
                 break
-    def walk(group):
-        result = []
-        for cls in sorted(group, key=lambda cls: (cls.__module__, cls.__name__)):
-            result.append((cls, cls.__bases__))
-            if cls in children:
-                result.append(walk(children[cls]))
-        return result
-    return walk(roots)
+    return walktree(roots, children, None)
+
+def _get_source(obj):
+    data = _source_metadata(obj)
+    if data is None:
+        raise OSError("source is unavailable for this object")
+    return data
+
+
+def findsource(object):
+    source, first, _ = _get_source(object)
+    return source.splitlines(True), first - 1
+
+
+def getsourcelines(object):
+    object = unwrap(object)
+    source, first, last = _get_source(object)
+    lines = source.splitlines(True)
+    if ismodule(object) or isframe(object) and object.f_code.co_name == "<module>" or iscode(object) and object.co_name == "<module>":
+        return lines, 0
+    return lines[first - 1:last], first
+
+
+def getsource(object):
+    return "".join(getsourcelines(object)[0])
+
+
+def getabsfile(object, _filename=None):
+    import posixpath
+    return posixpath.normcase(posixpath.abspath(getfile(object) if _filename is None else _filename))
+
+
+def getcomments(object):
+    try:
+        lines, index = findsource(object)
+    except (OSError, TypeError):
+        return None
+    if ismodule(object):
+        if lines and lines[0].startswith("#!"):
+            index = 1
+        while index < len(lines) and lines[index].strip() in ("", "#"):
+            index += 1
+        end = index
+        while end < len(lines) and lines[end].startswith("#"):
+            end += 1
+        return "".join(lines[index:end]) or None
+    if not index or not lines:
+        return None
+    indent = indentsize(lines[index])
+    start = index
+    while start > 0 and lines[start - 1].lstrip().startswith("#") and indentsize(lines[start - 1]) == indent:
+        start -= 1
+    return "".join(line.expandtabs().lstrip() for line in lines[start:index]) or None
+
+
+def indentsize(line):
+    expanded = line.expandtabs()
+    return len(expanded) - len(expanded.lstrip())
+
+
+def currentframe():
+    from sys import _getframe
+    return _getframe(1)
+
+
+def getlineno(frame):
+    return frame.f_lineno
+
+
+def getargvalues(frame):
+    args, varargs, varkw = getargs(frame.f_code)
+    return ArgInfo(args, varargs, varkw, frame.f_locals)
+
+
+def getclosurevars(func):
+    return ClosureVars(*_closure_bindings(func))
+
+
+def getgeneratorstate(generator):
+    if generator.gi_running:
+        return GEN_RUNNING
+    if generator.gi_suspended:
+        return GEN_SUSPENDED
+    if generator.gi_frame is None:
+        return GEN_CLOSED
+    return GEN_CREATED
+
+
+def getgeneratorlocals(generator):
+    if not isgenerator(generator):
+        raise TypeError("a generator is required")
+    frame = generator.gi_frame
+    return {} if frame is None else frame.f_locals
+
+
+def getframeinfo(frame, context=1):
+    if not isframe(frame):
+        raise TypeError("a frame is required")
+    lineno = frame.f_lineno
+    code_context = index = None
+    if context > 0:
+        try:
+            lines, _ = findsource(frame)
+        except OSError:
+            pass
+        else:
+            start = max(0, min(lineno - 1 - context // 2, len(lines) - context))
+            code_context = lines[start:start + context]
+            index = lineno - 1 - start
+    return Traceback(frame.f_code.co_filename, lineno, frame.f_code.co_name, code_context, index)
+
+
+def getouterframes(frame, context=1):
+    result = []
+    while frame is not None:
+        result.append(FrameInfo(frame, *getframeinfo(frame, context)))
+        frame = frame.f_back
+    return result
+
+
+def stack(context=1):
+    from sys import _getframe
+    return getouterframes(_getframe(1), context)
+
+
+def classify_class_attrs(cls):
+    if not isclass(cls):
+        raise TypeError("a class is required")
+    attributes = {}
+    for base in cls.__mro__:
+        for name, value in _instance_fields(base).items():
+            if name not in attributes:
+                if _object_kind(value) == "staticmethod":
+                    kind = "static method"
+                elif _object_kind(value) == "classmethod":
+                    kind = "class method"
+                elif _object_kind(value) == "property":
+                    kind = "property"
+                elif isroutine(value):
+                    kind = "method"
+                else:
+                    kind = "data"
+                attributes[name] = Attribute(name, kind, base, value if kind in ("property", "static method", "class method") else getattr(cls, name))
+    return [attributes[name] for name in sorted(attributes)]
+
+
+class EndOfBlock(Exception):
+    pass
+
+
+class BlockFinder:
+
+    def __init__(self):
+        self.indent = 0
+        self.islambda = False
+        self.started = False
+        self.passline = False
+        self.indecorator = False
+        self.last = 1
+        self.body_col0 = None
+
+    def tokeneater(self, type, token, srowcol, erowcol, line):
+        import tokenize
+        if not self.started and (not self.indecorator):
+            if token == '@':
+                self.indecorator = True
+            elif token in ('def', 'class', 'lambda'):
+                if token == 'lambda':
+                    self.islambda = True
+                self.started = True
+            self.passline = True
+        elif type == tokenize.NEWLINE:
+            self.passline = False
+            self.last = srowcol[0]
+            if self.islambda:
+                raise EndOfBlock
+            if self.indecorator:
+                self.indecorator = False
+        elif self.passline:
+            pass
+        elif type == tokenize.INDENT:
+            if self.body_col0 is None and self.started:
+                self.body_col0 = erowcol[1]
+            self.indent = self.indent + 1
+            self.passline = True
+        elif type == tokenize.DEDENT:
+            self.indent = self.indent - 1
+            if self.indent <= 0:
+                raise EndOfBlock
+        elif type == tokenize.COMMENT:
+            if self.body_col0 is not None and srowcol[1] >= self.body_col0:
+                self.last = srowcol[0]
+        elif self.indent == 0 and type not in (tokenize.COMMENT, tokenize.NL):
+            raise EndOfBlock
+
+def getargs(co):
+    if not iscode(co):
+        raise TypeError('{!r} is not a code object'.format(co))
+    names = co.co_varnames
+    nargs = co.co_argcount
+    nkwargs = co.co_kwonlyargcount
+    args = list(names[:nargs])
+    kwonlyargs = list(names[nargs:nargs + nkwargs])
+    nargs += nkwargs
+    varargs = None
+    if co.co_flags & CO_VARARGS:
+        varargs = co.co_varnames[nargs]
+        nargs = nargs + 1
+    varkw = None
+    if co.co_flags & CO_VARKEYWORDS:
+        varkw = co.co_varnames[nargs]
+    return Arguments(args + kwonlyargs, varargs, varkw)
+
+def walktree(classes, children, parent):
+    results = []
+    classes.sort(key=lambda cls: (cls.__module__, cls.__name__))
+    for c in classes:
+        results.append((c, c.__bases__))
+        if c in children:
+            results.append(walktree(children[c], children, c))
+    return results
+
+def formatargvalues(args, varargs, varkw, locals, formatarg=str, formatvarargs=lambda name: '*' + name, formatvarkw=lambda name: '**' + name, formatvalue=lambda value: '=' + repr(value)):
+
+    def convert(name, locals=locals, formatarg=formatarg, formatvalue=formatvalue):
+        return formatarg(name) + formatvalue(locals[name])
+    specs = []
+    for i in range(len(args)):
+        specs.append(convert(args[i]))
+    if varargs:
+        specs.append(formatvarargs(varargs) + formatvalue(locals[varargs]))
+    if varkw:
+        specs.append(formatvarkw(varkw) + formatvalue(locals[varkw]))
+    return '(' + ', '.join(specs) + ')'
+
+def formatannotationrelativeto(object):
+    module = getattr(object, '__module__', None)
+
+    def _formatannotation(annotation):
+        return formatannotation(annotation, module)
+    return _formatannotation
+
+def getblock(lines):
+    import tokenize
+    finder = BlockFinder()
+    iterator = iter(lines)
+    try:
+        for token in tokenize.generate_tokens(lambda: next(iterator, "")):
+            finder.tokeneater(*token)
+    except (EndOfBlock, IndentationError):
+        pass
+    return lines[:finder.last]

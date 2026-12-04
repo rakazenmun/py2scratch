@@ -168,13 +168,15 @@ def _delete_name(name, address):
         _store(name, address, 0)
 
 
-def _new_frame(environment, module, entry, mode, associated):
+def _new_frame(environment, module, entry, mode, associated, region):
     if _free_frame > 0:
         _result = _free_frame
         _free_frame = _item("frame_parent", _result)
         _replace("frame_env", _result, environment)
         _replace("frame_global", _result, module)
         _replace("frame_pc", _result, entry)
+        _replace("frame_region", _result, region)
+        _replace("frame_view", _result, 0)
         _replace("frame_parent", _result, _frame)
         _replace("frame_depth", _result, _item("frame_depth", _frame) + 1)
         _replace("frame_mode", _result, mode)
@@ -194,6 +196,8 @@ def _new_frame(environment, module, entry, mode, associated):
         _append("frame_env", environment)
         _append("frame_global", module)
         _append("frame_pc", entry)
+        _append("frame_region", region)
+        _append("frame_view", 0)
         _append("frame_parent", _frame)
         _append("frame_depth", _item("frame_depth", _frame) + 1)
         _append("frame_mode", mode)

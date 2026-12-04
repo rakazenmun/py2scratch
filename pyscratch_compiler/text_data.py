@@ -86,8 +86,9 @@ def unicode_property_data():
         "unicode_property_starts": starts,
         "unicode_property_rows": row_ids,
         "unicode_property_values": records,
-        "unicode_property_text": list(text_ids),
-        "unicode_property_codes": ["".join(f"{ord(char):03d}" for char in value) for value in text_ids],
+        # Unicode property strings consist of printable ASCII, including decomposition hex digits.
+        "unicode_property_ascii": ["".join(map(chr, range(32, 127)))],
+        "unicode_property_codes": ["".join(f"{ord(char) - 32:02d}" for char in value) for value in text_ids],
         "unicode_compose_keys": compose_keys,
         "unicode_compose_values": compose_values,
         "unicode_version": [ud.unidata_version],

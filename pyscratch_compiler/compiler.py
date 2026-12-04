@@ -70,12 +70,15 @@ class Compiler:
             self.variables[name] = compact_id("v", len(self.variables) + 1)
         return self.variables[name]
 
+    def storage_label(self, name, identifier):
+        return identifier if self.presentation and self.runtime_mode else name
+
     def literal(self, value, kind=4):
         return [1, [kind, str(value)]]
 
     def list_fields(self, name):
         identifier = self.runtime_lists.setdefault(name, compact_id("l", len(self.runtime_lists) + 1))
-        return {"LIST": [name, identifier]}
+        return {"LIST": [self.storage_label(name, identifier), identifier]}
 
     def expression(self, node, parent):
         if isinstance(node, ast.Constant) and type(node.value) is int:
@@ -127,7 +130,7 @@ class Compiler:
             if node.id in self.parameters:
                 return [2, self.block("argument_reporter_string_number", parent, fields={"VALUE": [node.id, None]})]
             var_id = self.variable(node.id)
-            return [3, [12, node.id, var_id], [4, "0"]]
+            return [3, [12, self.storage_label(node.id, var_id), var_id], [4, "0"]]
         if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
             block_id = self.block("operator_not", parent)
             self.blocks[block_id]["inputs"]["OPERAND"] = self.expression(node.operand, block_id)
@@ -199,7 +202,8 @@ class Compiler:
             return self.statement(ast.copy_location(ast.Assign([node.target], expression), node), parent)
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
             name = node.targets[0].id
-            block_id = self.block("data_setvariableto", parent, fields={"VARIABLE": [name, self.variable(name)]})
+            identifier = self.variable(name)
+            block_id = self.block("data_setvariableto", parent, fields={"VARIABLE": [self.storage_label(name, identifier), identifier]})
             self.blocks[block_id]["inputs"]["VALUE"] = self.expression(node.value, block_id)
             return block_id
         if isinstance(node, ast.Expr) and isinstance(node.value, ast.Call):
@@ -317,7 +321,7 @@ class Compiler:
         return self.project()
 
     def make_input_decoder(self, characters):
-        compiler = Compiler("")
+        compiler = Compiler("", presentation=self.presentation)
         compiler.runtime_mode = True
         compiler.counter = 1000000
         compiler.variables = self.variables
@@ -348,9 +352,10 @@ class Compiler:
         asset_id = hashlib.md5(svg.encode()).hexdigest()
         stage = {
             "isStage": True, "name": "Stage",
-            "variables": {identifier: [name, 0] for name, identifier in self.variables.items()},
+            "variables": {identifier: [self.storage_label(name, identifier), 0] for name, identifier in self.variables.items()},
             "lists": {self.output_id: ["output", []], **{
-                identifier: [name, self.list_contents.get(name, [])] for name, identifier in self.runtime_lists.items()
+                identifier: [self.storage_label(name, identifier), self.list_contents.get(name, [])]
+                for name, identifier in self.runtime_lists.items()
             }},
             "broadcasts": self.broadcasts, "blocks": self.blocks, "comments": {},
             "currentCostume": 0,

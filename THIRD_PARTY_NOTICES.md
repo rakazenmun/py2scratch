@@ -3,9 +3,10 @@
 ## CPython
 
 Portions of the bundled standard-library implementations in
-`pyscratch_compiler/stdlib/`, including code in `argparse.py`, `decimal.py`, `calendar.py`,
-`collections.py`, `csv.py`, `difflib.py`, `ipaddress.py`, `random.py`, and
-`statistics.py`, are adapted from CPython 3.12's Python standard library.
+`pyscratch_compiler/stdlib/` are adapted from CPython 3.12. These include
+`argparse.py`, `calendar.py`, `collections.py`, `configparser.py`, `csv.py`,
+`decimal.py`, `difflib.py`, `inspect.py`, `ipaddress.py`, `random.py`,
+`statistics.py`, `token.py`, `tokenize.py`, and `typing.py`.
 
 Copyright and applicable license notices are retained in
 [PSF-LICENSE.txt](PSF-LICENSE.txt). The MIT license applies to the project's own

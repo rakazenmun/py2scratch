@@ -1,4 +1,4 @@
-from collections import _Mapping as _Mapping
+import re as _re
 
 
 DEFAULTSECT = "DEFAULT"
@@ -177,17 +177,77 @@ class ExtendedInterpolation(Interpolation):
         return "".join(output)
 
 
-class SectionProxy(_Mapping):
-    def __init__(self, parser, name):
-        self.parser, self.name = parser, name
-        for converter in parser.converters:
-            if converter not in ("int", "float", "boolean"):
-                setattr(self, "get" + converter, self._custom_getter("get" + converter))
+class _MutableMapping:
+    def get(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            return default
 
-    def _custom_getter(self, name):
-        def get(option, fallback=None, *, raw=False, vars=None):
-            return getattr(self.parser, name)(self.name, option, raw=raw, vars=vars, fallback=fallback)
-        return get
+    def pop(self, key, default=_MISSING):
+        try:
+            value = self[key]
+        except KeyError:
+            if default is _MISSING:
+                raise
+            return default
+        del self[key]
+        return value
+
+    def popitem(self):
+        try:
+            key = next(iter(self))
+        except StopIteration:
+            raise KeyError()
+        value = self[key]
+        del self[key]
+        return key, value
+
+    def clear(self):
+        while True:
+            try:
+                self.popitem()
+            except KeyError:
+                return
+
+    def setdefault(self, key, default=None):
+        try:
+            return self[key]
+        except KeyError:
+            self[key] = default
+            return default
+
+    def update(self, other=(), /, **kwargs):
+        if hasattr(other, "keys"):
+            for key in other.keys():
+                self[key] = other[key]
+        else:
+            for key, value in other:
+                self[key] = value
+        for key, value in kwargs.items():
+            self[key] = value
+
+
+class SectionProxy(_MutableMapping):
+    def __init__(self, parser, name):
+        self._parser = parser
+        self._name = name
+
+    @property
+    def parser(self):
+        return self._parser
+
+    @property
+    def name(self):
+        return self._name
+
+    def __repr__(self):
+        return "<Section: " + self._name + ">"
+
+    def __eq__(self, other):
+        if hasattr(other, "items"):
+            return dict(self.items()) == dict(other.items())
+        return NotImplemented
 
     def __getitem__(self, key):
         if not self.parser.has_option(self.name, key):
@@ -195,6 +255,8 @@ class SectionProxy(_Mapping):
         return self.parser.get(self.name, key)
 
     def __setitem__(self, key, value):
+        if not isinstance(key, str) or not isinstance(value, str) and (value is not None or not self.parser._allow_no_value):
+            raise TypeError("option and value must be strings")
         self.parser.set(self.name, key, value)
 
     def __delitem__(self, key):
@@ -240,7 +302,12 @@ class SectionProxy(_Mapping):
         raise AttributeError(name)
 
 
-class RawConfigParser:
+class RawConfigParser(_MutableMapping):
+    NONSPACECRE = _re.compile('\\S', 0)
+    OPTCRE = _re.compile('\n        (?P<option>                        # very permissive!\n            (?:(?!=|:)\\S)*             # non-delimiter non-whitespace\n            (?:(?:(?!=|:)\\s)+          # optionally more\n             (?:(?!=|:)\\S)+)*)         #   space-separated words\n        \\s*(?P<vi>=|:)\\s*              # any number of space/tab,\n                                           # followed by any of the\n                                           # allowed delimiters,\n                                           # followed by any space/tab\n        (?P<value>.*)$                     # everything up to eol\n        ', 64)
+    OPTCRE_NV = _re.compile('\n        (?P<option>                        # very permissive!\n            (?:(?!=|:)\\S)*             # non-delimiter non-whitespace\n            (?:(?:(?!=|:)\\s)+          # optionally more\n             (?:(?!=|:)\\S)+)*)         #   space-separated words\n        \\s*(?:                             # any number of space/tab,\n        (?P<vi>=|:)\\s*                 # optionally followed by\n                                           # any of the allowed\n                                           # delimiters, followed by any\n                                           # space/tab\n        (?P<value>.*))?$                   # everything up to eol\n        ', 64)
+    SECTCRE = _re.compile('\n        \\[                                 # [\n        (?P<header>.+)                     # very permissive!\n        \\]                                 # ]\n        ', 64)
+
     BOOLEAN_STATES = {"1": True, "yes": True, "true": True, "on": True,
                       "0": False, "no": False, "false": False, "off": False}
 
@@ -251,6 +318,7 @@ class RawConfigParser:
         self.default_section = default_section
         self._make = dict_type
         self._sections, self._defaults = dict_type(), dict_type()
+        self._proxies = dict_type()
         self._allow_no_value = allow_no_value
         self._delimiters = tuple(delimiters)
         self._comments = tuple(comment_prefixes)
@@ -400,6 +468,7 @@ class RawConfigParser:
         if section not in self._sections:
             return False
         del self._sections[section]
+        self._proxies.pop(section, None)
         return True
 
     def items(self, section=_MISSING, raw=False, vars=None):
@@ -410,9 +479,13 @@ class RawConfigParser:
     def __getitem__(self, section):
         if section not in self:
             raise KeyError(section)
-        return SectionProxy(self, section)
+        if section not in self._proxies:
+            self._proxies[section] = SectionProxy(self, section)
+        return self._proxies[section]
 
     def __setitem__(self, section, options):
+        if section in self and self[section] is options:
+            return
         values = list(options.items())
         if section in self:
             self._section(section).clear()
@@ -423,6 +496,13 @@ class RawConfigParser:
             raise ValueError("cannot remove default section")
         if not self.remove_section(section):
             raise KeyError(section)
+
+    def popitem(self):
+        for section in self._sections:
+            value = self[section]
+            self.remove_section(section)
+            return section, value
+        raise KeyError()
 
     def __contains__(self, section):
         return section == self.default_section or section in self._sections
@@ -559,7 +639,9 @@ class ConfigParser(RawConfigParser):
 
 
 
-class ConverterMapping:
+class ConverterMapping(_MutableMapping):
+    GETTERCRE = _re.compile(r"^get(?P<name>.+)$")
+
     def __init__(self, parser):
         self._parser = parser
         self._data = {"int": None, "float": None, "boolean": None}
@@ -595,7 +677,3 @@ class ConverterMapping:
 
     def values(self):
         return self._data.values()
-
-    def update(self, other=(), **kwargs):
-        for key, value in dict(other, **kwargs).items():
-            self[key] = value

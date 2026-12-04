@@ -54,16 +54,20 @@ def _mark_object_children(handle):
         _mark_object(_item("c", handle))
         if _mark_kind == "property":
             _mark_object(_item("d", handle))
+    elif _mark_kind == "frame":
+        _mark_frame(_item("a", handle))
     elif _mark_kind == "generator" and _item("b", handle) != "done":
         _mark_frame(_item("a", handle))
     elif (_mark_kind == "int" or _mark_kind == "str") and _item("defining_class", handle) > 0:
         _mark_object(_item("defining_class", handle))
     elif _mark_kind == "tuple" and _item("a", handle) > 0:
         _mark_object(_item("a", handle))
+        _mark_object(_item("c", handle))
 
 
 def _mark_frame_children(frame):
     _mark_frame(_item("frame_parent", frame))
+    _mark_object(_item("frame_view", frame))
     _mark_object(_item("frame_env", frame))
     _mark_object(_item("frame_global", frame))
     _mark_object(_item("frame_associated", frame))
@@ -103,6 +107,10 @@ def _collect_heap():
     while _root_index <= _length("loaded_modules"):
         _mark_object(_item("loaded_modules", _root_index))
         _root_index = _root_index + 1
+    _root_index = 1
+    while _root_index <= _length("reflected_code_handles"):
+        _mark_object(_item("reflected_code_handles", _root_index))
+        _root_index += 1
     while _length("mark_frames") > 0 or _length("mark_objects") > 0:
         if _length("mark_frames") > 0:
             _visit_marked_frame(_last("mark_frames"))

@@ -231,19 +231,9 @@ def _modules_snapshot():
 
 
 def _reflection_metadata(value):
-    _reflect_kind = _item("kind", value)
-    _reflect_region = 0
-    _reflect_module = 0
-    if _reflect_kind == "method":
-        _reflect_region = _item("a", _item("a", value))
-    elif _reflect_kind == "function":
-        _reflect_region = _item("a", value)
-    elif _reflect_kind == "class":
-        _reflect_region = _item("defining_class", value)
-    elif _reflect_kind == "module":
-        _reflect_module = _item("a", value)
-    if _reflect_region > 0:
-        _reflect_module = _item("region_module", _reflect_region)
+    _object_region(value)
+    _reflect_region = _result
+    _reflect_module = _item("region_module", _reflect_region)
     _allocate("tuple", 0, 0, 0, 0)
     _reflect_output = _result
     _boolean(_reflect_region > 0 and _item("function_generator", _reflect_region) == 1)
@@ -255,8 +245,7 @@ def _reflection_metadata(value):
         _append_entry(_reflect_output, 0, 1)
         _append_entry(_reflect_output, 0, 1)
     if _reflect_region > 0:
-        _source_line(_item("function_entries", _reflect_region))
-        _box_number("int", _error_line)
+        _box_number("int", _item("region_first_line", _reflect_region))
         _append_entry(_reflect_output, 0, _result)
     else:
         _append_entry(_reflect_output, 0, 1)

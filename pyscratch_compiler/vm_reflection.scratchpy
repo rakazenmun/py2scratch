@@ -1,0 +1,264 @@
+def _object_region(value):
+    _reflection_kind = _item("kind", value)
+    _result = 0
+    if _reflection_kind == "function" or _reflection_kind == "code":
+        _result = _item("a", value)
+    elif _reflection_kind == "method":
+        _result = _item("a", _item("a", value))
+    elif _reflection_kind == "class":
+        _result = _item("defining_class", value)
+    elif _reflection_kind == "module":
+        _result = _item("module_region_ids", _item("a", value))
+    elif _reflection_kind == "frame":
+        _result = _item("frame_region", _item("a", value))
+    elif _reflection_kind == "generator":
+        _result = _item("c", value)
+
+
+def _source_metadata(value):
+    _object_region(value)
+    _source_region = _result
+    _source_module = _item("region_module", _source_region)
+    _source_constant = _item("module_sources", _source_module)
+    if _source_constant > 0:
+        _allocate("tuple", 0, 0, 0, 0)
+        _source_tuple = _result
+        _append_entry(_source_tuple, 0, _item("constant_handles", _source_constant))
+        _box_number("int", _item("region_first_line", _source_region))
+        _append_entry(_source_tuple, 0, _result)
+        _box_number("int", _item("region_last_line", _source_region))
+        _append_entry(_source_tuple, 0, _result)
+        _push(_source_tuple)
+    else:
+        _push(1)
+
+
+def _code_object(region):
+    _code_slot = _find("reflected_code_regions", region)
+    if _code_slot > 0:
+        _result = _item("reflected_code_handles", _code_slot)
+    else:
+        _allocate("code", region, 0, 0, 0)
+        _append("reflected_code_regions", region)
+        _append("reflected_code_handles", _result)
+
+
+def _reflection_name_list(start, count, mode):
+    _allocate("tuple", 0, 0, 0, 0)
+    _names_tuple = _result
+    _names_index = start
+    while _names_index < start + count:
+        if mode == 0:
+            _symbol_handle(_item("reflection_varnames", _names_index))
+        elif mode == 1:
+            _symbol_handle(_item("reflection_names", _names_index))
+        elif mode == 2:
+            _symbol_handle(_item("reflection_freevars", _names_index))
+        else:
+            _symbol_handle(_item("reflection_cellvars", _names_index))
+        _append_entry(_names_tuple, 0, _result)
+        _names_index += 1
+    _result = _names_tuple
+
+
+def _code_attribute(region, name):
+    _result = 0
+    if name == _reflect_co_name:
+        _symbol_handle(_item("function_name_symbols", region))
+    elif name == _reflect_co_qualname:
+        _region_qualname(region)
+    elif name == _reflect_co_filename:
+        _result = _item("constant_handles", _item("region_file_constants", region))
+    elif name == _reflect_co_firstlineno:
+        _box_number("int", _item("region_first_line", region))
+    elif name == _reflect_co_argcount:
+        _box_number("int", _item("function_positional", region))
+    elif name == _reflect_co_posonlyargcount:
+        _box_number("int", _item("function_posonly", region))
+    elif name == _reflect_co_kwonlyargcount:
+        _box_number("int", _item("function_counts", region) - _item("function_positional", region))
+    elif name == _reflect_co_flags:
+        _box_number("int", _item("region_flags", region))
+    elif name == _reflect_co_varnames:
+        _reflection_name_list(_item("reflection_varnames_starts", region), _item("reflection_varnames_lengths", region), 0)
+    elif name == _reflect_co_names:
+        _reflection_name_list(_item("reflection_names_starts", region), _item("reflection_names_lengths", region), 1)
+    elif name == _reflect_co_freevars:
+        _reflection_name_list(_item("reflection_freevars_starts", region), _item("reflection_freevars_lengths", region), 2)
+    elif name == _reflect_co_cellvars:
+        _reflection_name_list(_item("reflection_cellvars_starts", region), _item("reflection_cellvars_lengths", region), 3)
+
+
+def _frame_object(index):
+    if index == 0:
+        _result = 1
+    else:
+        _result = _item("frame_view", index)
+        if _result == 0:
+            _allocate("frame", index, 0, 0, 0)
+            _replace("frame_view", index, _result)
+
+
+def _namespace_snapshot(owner):
+    _allocate("dict", 0, 0, 0, 0)
+    _namespace = _result
+    _namespace_entry = _item("head", owner)
+    while _namespace_entry > 0:
+        _namespace_symbol = _item("entry_key", _namespace_entry)
+        if _letter(1, _item("symbol_names", _namespace_symbol)) != "$":
+            _symbol_handle(_namespace_symbol)
+            _append_entry(_namespace, _result, _item("entry_value", _namespace_entry))
+        _namespace_entry = _item("entry_next", _namespace_entry)
+    _result = _namespace
+
+
+def _frame_attribute(index, name):
+    _result = 0
+    if name == _reflect_f_back:
+        _frame_object(_item("frame_parent", index))
+    elif name == _reflect_f_code:
+        _code_object(_item("frame_region", index))
+    elif name == _reflect_f_globals:
+        _namespace_snapshot(_item("frame_global", index))
+    elif name == _reflect_f_locals:
+        _frame_locals(index)
+    elif name == _reflect_f_builtins:
+        _namespace_snapshot(_builtins)
+    elif name == _reflect_f_lasti or name == _reflect_f_lineno:
+        _frame_entry = _item("function_entries", _item("frame_region", index))
+        _frame_address = _item("frame_pc", index) - 1
+        if _frame_address < _frame_entry:
+            _frame_address = _frame_entry
+        if name == _reflect_f_lasti:
+            _box_number("int", _frame_address - _frame_entry)
+        elif _frame_address == _frame_entry:
+            _box_number("int", _item("region_first_line", _item("frame_region", index)))
+        else:
+            _source_line(_frame_address)
+            _box_number("int", _error_line)
+
+
+def _frame_locals(index):
+    _namespace_snapshot(_item("frame_env", index))
+    _frame_locals_result = _result
+    _locals_region = _item("frame_region", index)
+    _locals_cursor = _item("reflection_bindings_starts", _locals_region)
+    _locals_end = _locals_cursor + _item("reflection_bindings_lengths", _locals_region)
+    while _locals_cursor < _locals_end:
+        _locals_depth = _item("reflection_binding_depth", _locals_cursor)
+        if _locals_depth > 0:
+            _locals_owner = _item("frame_env", index)
+            while _locals_depth > 0:
+                _locals_owner = _item("d", _locals_owner)
+                _locals_depth -= 1
+            _locals_name = _item("reflection_bindings", _locals_cursor)
+            _raw_get(_locals_owner, _locals_name)
+            _locals_value = _result
+            if _locals_value > 0:
+                _symbol_handle(_locals_name)
+                _append_entry(_frame_locals_result, _result, _locals_value)
+        _locals_cursor += 1
+    _result = _frame_locals_result
+
+
+def _get_frame(positional):
+    _frame_depth_arg = 0
+    if positional == 1:
+        _argument(1)
+        if _item("kind", _result) == "int" or _item("kind", _result) == "bool":
+            _frame_depth_arg = _item("a", _result)
+        else:
+            _arg_failure("frame depth must be an integer")
+    elif positional != 0:
+        _arg_failure("_getframe expects at most one argument")
+    if _reason == "":
+        _get_frame_index = _frame
+        while _frame_depth_arg > 0 and _get_frame_index > 0:
+            _get_frame_index = _item("frame_parent", _get_frame_index)
+            _frame_depth_arg -= 1
+        if _get_frame_index > 0:
+            _frame_object(_get_frame_index)
+            _push(_result)
+        else:
+            _raise_error("ValueError", "call stack is not deep enough")
+
+
+def _generator_attribute(owner, name):
+    _generator_status = _item("b", owner)
+    if name == _reflect_gi_frame:
+        if _generator_status != "done":
+            _frame_object(_item("a", owner))
+        else:
+            _result = 1
+    elif name == _reflect_gi_running:
+        _boolean(_generator_status == "active")
+    elif name == _reflect_gi_suspended:
+        _boolean(_generator_status == "suspended")
+    elif name == _reflect_gi_code:
+        _code_object(_item("c", owner))
+    elif name == _reflect_gi_yieldfrom:
+        _result = 1
+        if _generator_status != "done":
+            _generator_delegate = _item("frame_delegate", _item("a", owner))
+            if _generator_delegate > 0:
+                _result = _generator_delegate
+    elif name == _sym_name:
+        _symbol_handle(_item("function_name_symbols", _item("c", owner)))
+    elif name == _sym_qualname:
+        _region_qualname(_item("c", owner))
+    else:
+        _lookup_native_attribute(owner, name, "generator")
+
+
+def _closure_bindings(value):
+    _closure_callable = value
+    if _item("kind", value) == "method":
+        _closure_callable = _item("a", value)
+    if _item("kind", _closure_callable) != "function":
+        _arg_failure("closure variables require a Python function")
+    else:
+        _closure_region = _item("a", _closure_callable)
+        _allocate("tuple", 0, 0, 0, 0)
+        _closure_tuple = _result
+        _allocate("dict", 0, 0, 0, 0)
+        _closure_nonlocals = _result
+        _append_entry(_closure_tuple, 0, _result)
+        _allocate("dict", 0, 0, 0, 0)
+        _closure_globals = _result
+        _append_entry(_closure_tuple, 0, _result)
+        _allocate("dict", 0, 0, 0, 0)
+        _closure_builtins = _result
+        _append_entry(_closure_tuple, 0, _result)
+        _allocate("set", 0, 0, 0, 0)
+        _closure_unbound = _result
+        _append_entry(_closure_tuple, 0, _result)
+        _binding_cursor = _item("reflection_bindings_starts", _closure_region)
+        _binding_end = _binding_cursor + _item("reflection_bindings_lengths", _closure_region)
+        while _binding_cursor < _binding_end:
+            _binding_symbol = _item("reflection_bindings", _binding_cursor)
+            _binding_depth = _item("reflection_binding_depth", _binding_cursor)
+            _binding_target = 0
+            _binding_value = 0
+            if _binding_depth > 0:
+                _binding_env = _item("b", _closure_callable)
+                while _binding_depth > 1:
+                    _binding_env = _item("d", _binding_env)
+                    _binding_depth -= 1
+                _raw_get(_binding_env, _binding_symbol)
+                _binding_value = _result
+                _binding_target = _closure_nonlocals
+            elif _binding_depth > -3:
+                _raw_get(_item("c", _closure_callable), _binding_symbol)
+                if _result > 0:
+                    _binding_target = _closure_globals
+                else:
+                    _raw_get(_builtins, _binding_symbol)
+                    _binding_target = _closure_builtins
+                _binding_value = _result
+            _symbol_handle(_binding_symbol)
+            if _binding_value > 0:
+                _append_entry(_binding_target, _result, _binding_value)
+            else:
+                _append_entry(_closure_unbound, _result, 1)
+            _binding_cursor += 1
+        _push(_closure_tuple)

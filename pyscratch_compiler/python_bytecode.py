@@ -29,7 +29,7 @@ STDLIB = frozenset((
     "reprlib", "stat", "stringprep", "time", "timeit", "token", "tokenize", "typing",
     "unicodedata", "unittest", "uuid", "warnings", "zlib",
 ))
-INTERNAL_MODULES = frozenset(("_vfs", "_errno", "_genericpath", "_enum"))
+INTERNAL_MODULES = frozenset(("_vfs", "_errno", "_genericpath", "_enum", "_reflection_members"))
 STDLIB_DIR = Path(__file__).with_name("stdlib")
 NATIVE_EXPORTS = {
     "_vfs": {"_clock": "time.time"},
@@ -37,7 +37,7 @@ NATIVE_EXPORTS = {
     "math": {name: "math." + name for name in MATH_EXPORTS},
     "sys": {"_read_text": "stdin.read", "_read_line": "stdin.readline", "_read_bytes": "stdin.buffer.read",
             "_read_bytes_line": "stdin.buffer.readline", "setrecursionlimit": "sys.setrecursionlimit",
-            "getrecursionlimit": "sys.getrecursionlimit", "exit": "sys.exit"},
+            "getrecursionlimit": "sys.getrecursionlimit", "exit": "sys.exit", "_getframe": "sys._getframe"},
     "random": {"_seed_words": "random.seed_words", "_next_word": "random.next_word",
                "_get_state": "random.get_state", "_set_state": "random.set_state",
                "_entropy_word": "random.entropy_word"},
@@ -275,6 +275,8 @@ class Region:
     module_name: str = "__main__"
     name: str = ""
     parent_region: int = 0
+    first_line: int = 1
+    last_line: int = 0
 
 
 class BytecodeCompiler:
@@ -293,6 +295,7 @@ class BytecodeCompiler:
         self.code = []
         self.regions = []
         self.module_regions = []
+        self.module_sources = []
         self.module_ids = {}
         self.module_packages = set()
         self.bundled_modules = {}
@@ -376,8 +379,10 @@ class BytecodeCompiler:
                and any(alias.name == "annotations" for alias in node.names) for node in body):
             self.postponed_annotations.add(name)
         scope = Scope("module", Bindings(body))
-        self.regions.append(Region(scope, body, filename, module_name=name))
+        self.regions.append(Region(scope, body, filename, module_name=name, name="<module>",
+                                   last_line=len(source.splitlines())))
         self.module_regions.append((name, len(self.regions)))
+        self.module_sources.append(source if not filename.startswith("<bundled ") else None)
         module_id = len(self.module_regions)
         self.module_ids[name] = module_id
         if package:
@@ -458,7 +463,9 @@ class BytecodeCompiler:
                                    positional=positional_count, positional_only=len(args.posonlyargs),
                                    defaults=defaults, vararg=args.vararg.arg if args.vararg else None,
                                    varkw=args.kwarg.arg if args.kwarg else None, module_name=self.module_name, name=label,
-                                   parent_region=self.region_index if self.scope.kind != "module" else 0))
+                                   parent_region=self.region_index if self.scope.kind != "module" else 0,
+                                   first_line=min([node.lineno] + [d.lineno for d in getattr(node, "decorator_list", ())]),
+                                   last_line=node.end_lineno))
         self.emit("MAKE_FUNCTION", len(self.regions), len(defaults), self.symbol(label), node=node)
         annotations = [(arg.arg, arg.annotation) for arg in all_args if arg is not None and arg.annotation is not None]
         if getattr(node, "returns", None) is not None:
@@ -1066,7 +1073,9 @@ class BytecodeCompiler:
             parent = self.scope.parent if self.scope.kind == "class" else self.scope
             scope = Scope("class", Bindings(node.body), parent)
             self.regions.append(Region(scope, node.body, self.filename, module_name=self.module_name, name=node.name,
-                                       parent_region=self.region_index if self.scope.kind != "module" else 0))
+                                       parent_region=self.region_index if self.scope.kind != "module" else 0,
+                                       first_line=min([node.lineno] + [d.lineno for d in node.decorator_list]),
+                                       last_line=node.end_lineno))
             self.emit("MAKE_CLASS", len(self.regions), self.symbol(node.name), node=node)
             self.emit("FINALIZE_CLASS", node=node)
             for item in node.decorator_list:

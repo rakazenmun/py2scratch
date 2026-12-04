@@ -194,13 +194,11 @@ AsyncIterator = _SpecialForm("AsyncIterator")
 AsyncGenerator = _SpecialForm("AsyncGenerator")
 ContextManager = _SpecialForm("ContextManager")
 AsyncContextManager = _SpecialForm("AsyncContextManager")
-IO = _SpecialForm("IO")
-BinaryIO = _SpecialForm("BinaryIO")
-TextIO = _SpecialForm("TextIO")
 ByteString = _SpecialForm("ByteString")
 Text = str
 FrozenSet = _ContainerForm("FrozenSet", frozenset)
 AnyStr = TypeVar("AnyStr", bytes, str)
+
 
 from collections import (Counter as _Counter, defaultdict as _defaultdict, deque as _deque,
                          ChainMap as _ChainMap, OrderedDict as _OrderedDict, namedtuple as _namedtuple)
@@ -454,3 +452,159 @@ def dataclass_transform(*, eq_default=True, order_default=False, kw_only_default
             kw_only_default=kw_only_default, frozen_default=frozen_default, field_specifiers=field_specifiers, kwargs=kwargs)
         return obj
     return apply
+
+
+def _abstract_io(method):
+    method.__isabstractmethod__ = True
+    return method
+
+
+class _IOAlias(_GenericAlias):
+    def __repr__(self):
+        return "typing." + super().__repr__()
+
+
+class IO(Generic):
+    __parameters__ = (AnyStr,)
+    __orig_bases__ = (_GenericAlias(Generic, (AnyStr,)),)
+
+    @classmethod
+    def __class_getitem__(cls, item):
+        if not cls.__parameters__:
+            raise TypeError('this IO class is not generic')
+        if isinstance(item, tuple):
+            if len(item) != 1:
+                raise TypeError('IO requires exactly one type argument')
+            item = item[0]
+        return _IOAlias(cls, (item,))
+    __slots__ = ()
+
+    @property
+    @_abstract_io
+    def mode(self) -> str:
+        pass
+
+    @property
+    @_abstract_io
+    def name(self) -> str:
+        pass
+
+    @_abstract_io
+    def close(self) -> None:
+        pass
+
+    @property
+    @_abstract_io
+    def closed(self) -> bool:
+        pass
+
+    @_abstract_io
+    def fileno(self) -> int:
+        pass
+
+    @_abstract_io
+    def flush(self) -> None:
+        pass
+
+    @_abstract_io
+    def isatty(self) -> bool:
+        pass
+
+    @_abstract_io
+    def read(self, n: int=-1) -> AnyStr:
+        pass
+
+    @_abstract_io
+    def readable(self) -> bool:
+        pass
+
+    @_abstract_io
+    def readline(self, limit: int=-1) -> AnyStr:
+        pass
+
+    @_abstract_io
+    def readlines(self, hint: int=-1) -> List[AnyStr]:
+        pass
+
+    @_abstract_io
+    def seek(self, offset: int, whence: int=0) -> int:
+        pass
+
+    @_abstract_io
+    def seekable(self) -> bool:
+        pass
+
+    @_abstract_io
+    def tell(self) -> int:
+        pass
+
+    @_abstract_io
+    def truncate(self, size: int=None) -> int:
+        pass
+
+    @_abstract_io
+    def writable(self) -> bool:
+        pass
+
+    @_abstract_io
+    def write(self, s: AnyStr) -> int:
+        pass
+
+    @_abstract_io
+    def writelines(self, lines: List[AnyStr]) -> None:
+        pass
+
+    @_abstract_io
+    def __enter__(self) -> 'IO[AnyStr]':
+        pass
+
+    @_abstract_io
+    def __exit__(self, type, value, traceback) -> None:
+        pass
+
+class BinaryIO(IO):
+    __parameters__ = ()
+    __orig_bases__ = (IO[bytes],)
+    __slots__ = ()
+
+    @_abstract_io
+    def write(self, s: bytes) -> int:
+        pass
+
+    @_abstract_io
+    def __enter__(self) -> 'BinaryIO':
+        pass
+
+class TextIO(IO):
+    __parameters__ = ()
+    __orig_bases__ = (IO[str],)
+    __slots__ = ()
+
+    @property
+    @_abstract_io
+    def buffer(self) -> BinaryIO:
+        pass
+
+    @property
+    @_abstract_io
+    def encoding(self) -> str:
+        pass
+
+    @property
+    @_abstract_io
+    def errors(self) -> Optional[str]:
+        pass
+
+    @property
+    @_abstract_io
+    def line_buffering(self) -> bool:
+        pass
+
+    @property
+    @_abstract_io
+    def newlines(self) -> Any:
+        pass
+
+    @_abstract_io
+    def __enter__(self) -> 'TextIO':
+        pass

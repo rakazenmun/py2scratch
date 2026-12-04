@@ -54,6 +54,10 @@ def _lookup_attribute(owner, name):
             _region_qualname(_item("a", owner))
         elif _result == 0 and _attribute_kind == "function" and name == _sym_module_attr:
             _region_module_name(_item("a", owner))
+        elif _result == 0 and _attribute_kind == "function" and name == _reflect_code:
+            _code_object(_item("a", owner))
+        elif _result == 0 and _attribute_kind == "module" and name == _reflect_file:
+            _result = _item("constant_handles", _item("module_file_constants", _item("a", owner)))
         elif _result == 0 and _attribute_kind == "function" and name == _sym_annotations:
             _allocate("dict", 0, 0, 0, 0)
             _attribute_annotations = _result
@@ -142,6 +146,12 @@ def _lookup_attribute(owner, name):
                 _bind_member(_result, owner, _member_owner)
             else:
                 _lookup_native_attribute(owner, name, _attribute_kind)
+    elif _attribute_kind == "code":
+        _code_attribute(_item("a", owner), name)
+    elif _attribute_kind == "frame":
+        _frame_attribute(_item("a", owner), name)
+    elif _attribute_kind == "generator":
+        _generator_attribute(owner, name)
     elif _attribute_kind == "native_descriptor":
         _result = 0
         if name == _sym_name:
@@ -334,7 +344,7 @@ def _load_module(module_id):
         _replace("loaded_modules", module_id, _loaded)
         _raw_put(_loaded, _sym_name, _item("constant_handles", _item("module_name_constants", module_id)))
         _raw_put(_loaded, _sym_package, _item("constant_handles", _item("module_package_constants", module_id)))
-        _new_frame(_loaded, _loaded, _item("module_entries", module_id), "module", _loaded)
+        _new_frame(_loaded, _loaded, _item("module_entries", module_id), "module", _loaded, _item("module_region_ids", module_id))
         _frame = _result
 
 
@@ -355,18 +365,52 @@ def _attach_submodule(module):
         _raw_put(_item("loaded_modules", _attachment_parent), _item("module_children", _attachment_id), module)
 
 
-def _build_class(region, name, bases):
+def _expand_generic_bases(bases):
+    _raw_get(_builtins, _sym_generic_alias)
+    _base_alias_type = _result
+    _resolved_bases = bases
+    _base_entry = _item("head", bases)
+    while _base_entry > 0 and _base_alias_type > 0:
+        _base_entry_value = _item("entry_value", _base_entry)
+        _base_origin = 0
+        if _item("kind", _base_entry_value) == "instance":
+            _subclass(_item("a", _base_entry_value), _base_alias_type)
+            if _result == 1:
+                _raw_get(_base_entry_value, _sym_origin)
+                _base_origin = _result
+        if _base_origin > 0:
+            if _resolved_bases == bases:
+                _allocate("tuple", 0, 0, 0, 0)
+                _resolved_bases = _result
+                _copy_entries(_resolved_bases, bases)
+                _resolved_base_entry = _item("head", _resolved_bases)
+                _base_cursor = _item("head", bases)
+                while _base_cursor != _base_entry:
+                    _base_cursor = _item("entry_next", _base_cursor)
+                    _resolved_base_entry = _item("entry_next", _resolved_base_entry)
+            _replace("entry_value", _resolved_base_entry, _base_origin)
+        _base_entry = _item("entry_next", _base_entry)
+        if _resolved_bases != bases:
+            _resolved_base_entry = _item("entry_next", _resolved_base_entry)
+    _result = _resolved_bases
+
+
+def _build_class(region, name, original_bases):
+    _expand_generic_bases(original_bases)
+    _class_bases = _result
     _class_lexical = _item("frame_env", _frame)
     if _item("kind", _class_lexical) == "class":
         _class_lexical = _item("d", _class_lexical)
-    if _item("size", bases) == 0:
-        _append_entry(bases, 0, _object)
-    _allocate("class", _item("entry_value", _item("head", bases)), name, bases, _class_lexical)
+    if _item("size", _class_bases) == 0:
+        _append_entry(_class_bases, 0, _object)
+    _allocate("class", _item("entry_value", _item("head", _class_bases)), name, _class_bases, _class_lexical)
     _building_class = _result
     _replace("defining_class", _building_class, region)
-    _build_mro(_building_class, bases)
+    if _class_bases != original_bases:
+        _raw_put(_building_class, _sym_orig_bases, original_bases)
+    _build_mro(_building_class, _class_bases)
     if _reason == "":
-        _new_frame(_building_class, _item("frame_global", _frame), _item("function_entries", region), "class", _building_class)
+        _new_frame(_building_class, _item("frame_global", _frame), _item("function_entries", region), "class", _building_class, region)
         _frame = _result
 
 
@@ -515,19 +559,19 @@ def _invoke(callable, positional, keywords, keyword_offset, return_mode, associa
     elif _invoke_kind == "function":
         _start_function(callable, positional, keywords, keyword_offset, return_mode, associated, method_class)
     elif _invoke_kind == "class":
-        _class_member(callable, _sym_namedtuple_class)
-        if _result == 3:
-            _make_namedtuple_instance(callable, positional, keywords)
-        elif callable == _object:
-            if positional + keywords == 0:
-                _allocate("instance", callable, 0, 0, 0)
-                _push(_result)
-            else:
-                _raise_error("TypeError", "object takes no arguments")
+        _raw_get(callable, _sym_factory_call)
+        if _result > 0:
+            _invoke(_result, positional, keywords, keyword_offset, return_mode, associated, 0)
         else:
-            _raw_get(callable, _sym_factory_call)
-            if _result > 0:
-                _invoke(_result, positional, keywords, keyword_offset, return_mode, associated, 0)
+            _class_member(callable, _sym_namedtuple_class)
+            if _result == 3:
+                _make_namedtuple_instance(callable, positional, keywords)
+            elif callable == _object:
+                if positional + keywords == 0:
+                    _allocate("instance", callable, 0, 0, 0)
+                    _push(_result)
+                else:
+                    _raise_error("TypeError", "object takes no arguments")
             else:
                 _class_member(callable, _sym_enum_call)
                 if _result > 0:
@@ -639,7 +683,7 @@ def _start_function(callable, positional, keywords, keyword_offset, return_mode,
                     _raw_put(_call_env, _call_param, _item("entry_value", _result))
             _call_index = _call_index + 1
         if _reason == "":
-            _new_frame(_call_env, _item("c", callable), _item("function_entries", _call_region), return_mode, associated)
+            _new_frame(_call_env, _item("c", callable), _item("function_entries", _call_region), return_mode, associated, _call_region)
             _call_frame = _result
             _call_owner = _item("defining_class", callable)
             _replace("frame_class", _call_frame, _call_owner)
@@ -650,7 +694,7 @@ def _start_function(callable, positional, keywords, keyword_offset, return_mode,
                 if return_mode == "init":
                     _arg_failure("initializer cannot be a generator")
                 else:
-                    _allocate("generator", _call_frame, "new", 0, 0)
+                    _allocate("generator", _call_frame, "new", _call_region, 0)
                     _replace("frame_mode", _call_frame, "generator")
                     _replace("frame_parent", _call_frame, 0)
                     _replace("frame_associated", _call_frame, _result)

@@ -465,6 +465,8 @@ def _isinstance(value, candidate):
             _result = 1
         elif _item("kind", value) == _item("a", candidate):
             _result = 1
+        elif _item("kind", value) == "native_descriptor" and _item("a", candidate) == "method_descriptor":
+            _result = 1
         elif _item("kind", value) == "bool" and _item("a", candidate) == "int":
             _result = 1
     else:
@@ -501,6 +503,8 @@ def _type_handle(value):
             _type_kind = "NotImplementedType"
         if _type_kind == "native" or _type_kind == "native_method":
             _type_kind = "builtin_function_or_method"
+        elif _type_kind == "native_descriptor":
+            _type_kind = "method_descriptor"
         _type_index = _find("native_type_names", _type_kind)
         if _type_index > 0:
             _raw_get(_builtins, _item("native_type_symbols", _type_index))
@@ -528,6 +532,27 @@ def _invoke_native(operation, receiver, positional, keywords, keyword_offset):
     elif operation == "_function_metadata" and positional == 1:
         _argument(1)
         _reflection_metadata(_result)
+    elif operation == "_structseq_new" and positional == 3 and keywords == 0:
+        _argument(1)
+        _structseq_class = _result
+        _argument(2)
+        _structseq_fields = _result
+        _argument(3)
+        _allocate("tuple", _structseq_class, 0, _result, 0)
+        _structseq_value = _result
+        _copy_entries(_structseq_value, _structseq_fields)
+        _push(_structseq_value)
+    elif operation == "_structseq_tail" and positional == 1 and keywords == 0:
+        _argument(1)
+        _push(_item("c", _result))
+    elif operation == "_source_metadata" and positional == 1:
+        _argument(1)
+        _source_metadata(_result)
+    elif operation == "_closure_bindings" and positional == 1:
+        _argument(1)
+        _closure_bindings(_result)
+    elif operation == "sys._getframe":
+        _get_frame(positional)
     elif operation == "dict" and keywords > 0:
         _raw_get(_builtins, _sym_dict_init)
         _invoke(_result, positional, keywords, keyword_offset, "normal", 0, 0)

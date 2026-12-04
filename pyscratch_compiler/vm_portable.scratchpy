@@ -36,12 +36,18 @@ def _unicode_property(field, value):
             if field == 1 or field == 4 or field == 5 or field == 9:
                 _property_compact = _item("unicode_property_codes", _property_value)
                 _property_codes = ""
+                _property_text = ""
+                _property_ascii = _item("unicode_property_ascii", 1)
                 _property_cursor = 1
                 while _property_cursor <= _text_size(_property_compact):
-                    _decimal_part(_property_compact, _property_cursor, 3)
+                    _decimal_part(_property_compact, _property_cursor, 2)
+                    _property_index = _result + 1
+                    _property_text = _join(_property_text, _letter(_property_index, _property_ascii))
+                    _property_padded = _join("00", _property_index + 31)
+                    _decimal_part(_property_padded, _text_size(_property_padded) - 2, 3)
                     _property_codes = _join(_property_codes, _join("u0000", _result))
-                    _property_cursor += 3
-                _allocate("str", _item("unicode_property_text", _property_value), _property_codes, _text_size(_property_codes) / 8, 0)
+                    _property_cursor += 2
+                _allocate("str", _property_text, _property_codes, _text_size(_property_codes) / 8, 0)
             elif field == 8:
                 _box_float(_property_value)
             else:
