@@ -111,11 +111,8 @@ def _is_integral_float(value):
 def _float_ratio(value):
     _ratio_source = _item("a", value)
     if _item("kind", value) != "float":
-        if _item("kind", value) == "bool":
-            _box_number("int", _ratio_source)
-            _ratio_numerator = _result
-        else:
-            _ratio_numerator = value
+        _scalar_value("int", value)
+        _ratio_numerator = _result
         _box_number("int", 1)
         _push_ratio(_ratio_numerator, _result)
     elif _ratio_source == "NaN":

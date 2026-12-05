@@ -488,10 +488,14 @@ def _op_with_args():
         _with_exception = _item("handler_payload", _with_handler)
         _push(_item("a", _with_exception))
         _push(_with_exception)
+        _raw_get(_with_exception, _sym_traceback)
+        if _result == 0:
+            _result = 1
+        _push(_result)
     else:
         _push(1)
         _push(1)
-    _push(1)
+        _push(1)
 
 
 def _op_end_with():
@@ -524,6 +528,13 @@ def _op_bind_exception():
 def _op_raise():
     _stack_pop()
     _raise_value(_result)
+
+
+def _op_raise_from():
+    _stack_pop()
+    _raise_cause = _result
+    _stack_pop()
+    _raise_from(_result, _raise_cause)
 
 
 def _op_reraise():

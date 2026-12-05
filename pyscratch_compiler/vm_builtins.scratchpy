@@ -553,6 +553,11 @@ def _invoke_native(operation, receiver, positional, keywords, keyword_offset):
         _closure_bindings(_result)
     elif operation == "sys._getframe":
         _get_frame(positional)
+    elif operation == "traceback":
+        _raw_get(_builtins, _sym_traceback_ctor)
+        _invoke(_result, positional, keywords, keyword_offset, "normal", 0, 0)
+    elif operation == "_new_traceback" and positional == 4 and keywords == 0:
+        _construct_traceback()
     elif operation == "dict" and keywords > 0:
         _raw_get(_builtins, _sym_dict_init)
         _invoke(_result, positional, keywords, keyword_offset, "normal", 0, 0)
@@ -931,7 +936,11 @@ def _ordinary_native_method(operation, owner, positional):
     elif operation == "integer_ratio" and positional == 0:
         _float_ratio(owner)
     elif operation == "is_integer" and positional == 0:
-        _is_integral_float(owner)
+        if _item("kind", owner) == "float":
+            _is_integral_float(owner)
+        else:
+            _boolean(1)
+            _push(_result)
     elif _item("kind", owner) == "str" and positional == 0:
         _text_method(operation, owner)
     elif operation == "remove_set" and positional == 1:

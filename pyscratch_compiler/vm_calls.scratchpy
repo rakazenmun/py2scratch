@@ -97,6 +97,12 @@ def _lookup_attribute(owner, name):
             _class_member(owner, name)
             if _result == 0 and name == _sym_class_name:
                 _symbol_handle(_item("b", owner))
+            elif _result == 0:
+                _native_exception_method = _find("python_method_keys", _join("exception:", _item("symbol_names", name)))
+                if _native_exception_method > 0:
+                    _is_exception_type(owner)
+                    if _result == 1:
+                        _raw_get(_builtins, _item("python_method_symbols", _native_exception_method))
             elif _result > 0 and (_item("kind", _result) == "classmethod" or _item("kind", _result) == "staticmethod" or _item("kind", _result) == "instance"):
                 _bind_member(_result, owner, _member_owner)
     elif _attribute_kind == "tuple" and _item("a", owner) > 0:
@@ -150,6 +156,8 @@ def _lookup_attribute(owner, name):
         _code_attribute(_item("a", owner), name)
     elif _attribute_kind == "frame":
         _frame_attribute(_item("a", owner), name)
+    elif _attribute_kind == "traceback":
+        _traceback_attribute(owner, name)
     elif _attribute_kind == "generator":
         _generator_attribute(owner, name)
     elif _attribute_kind == "native_descriptor":
@@ -191,8 +199,16 @@ def _lookup_native_attribute(owner, name, kind):
         _python_method_index = _find("python_method_keys", _native_key)
         if _python_method_index > 0:
             _raw_get(_builtins, _item("python_method_symbols", _python_method_index))
-            if kind != "native":
+            if kind != "native" and _item("symbol_names", name) != "from_bytes":
                 _allocate("method", _result, owner, 0, 0)
+        elif (kind == "int" or kind == "bool") and _find("native_property_keys", _native_key) > 0:
+            _native_property = _item("native_property_values", _find("native_property_keys", _native_key))
+            if _native_property == "number":
+                _scalar_value("int", owner)
+            elif _native_property == "one":
+                _box_number("int", 1)
+            else:
+                _box_number("int", 0)
         elif kind == "native" and name == _sym_class_name and _find("native_type_names", _item("a", owner)) > 0:
             _symbol_handle(_find("symbol_names", _item("a", owner)))
         elif kind == "native" and _find("native_type_names", _item("a", owner)) > 0:
@@ -285,9 +301,16 @@ def _set_attribute_default(owner, name, value, result):
             if _attribute_allowed == 0:
                 _raise_error("AttributeError", _join("object has no slot ", _item("symbol_names", name)))
             else:
-                _raw_put(owner, name, value)
-                if result == 1:
+                if _attribute_set_kind == "exception" and (name == _sym_traceback or name == _sym_context or name == _sym_cause):
+                    _exception_set_link(owner, name, value)
+                else:
+                    _raw_put(owner, name, value)
+                if result == 1 and _reason == "":
                     _push(1)
+    elif _attribute_set_kind == "traceback" and name == _reflect_tb_next:
+        _traceback_set_next(owner, value)
+        if result == 1 and _reason == "":
+            _push(1)
     elif _attribute_set_kind == "module" or _attribute_set_kind == "class" or _attribute_set_kind == "function":
         _raw_put(owner, name, value)
         if result == 1:

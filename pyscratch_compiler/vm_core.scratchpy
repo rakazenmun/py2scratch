@@ -299,39 +299,63 @@ def _end_context(handler):
 def _raise_error(name, message):
     _result = _item("exception_types", _find("exception_names", name))
     _allocate("exception", _result, message, 0, 0)
-    _reason = "raise"
-    _payload = _result
-    _error_line = _line
-    _error_module = _item("frame_global", _frame)
+    _begin_raise(_result)
 
 
 def _is_exception_type(value):
     _subclass(value, _item("exception_types", 1))
 
 
-def _raise_value(value):
+def _exception_instance(value):
+    _result = 0
     if _item("kind", value) == "exception":
-        _reason = "raise"
-        _payload = value
-        _error_line = _line
-        _error_module = _item("frame_global", _frame)
-    elif _item("kind", value) == "exception_type":
-        _allocate("exception", value, "", 0, 0)
-        _raise_value(_result)
-    elif _item("kind", value) == "class":
+        _result = value
+    elif _item("kind", value) == "exception_type" or _item("kind", value) == "class":
         _is_exception_type(value)
         if _result == 1:
             _allocate("exception", value, "", 0, 0)
-            _raise_value(_result)
-        else:
-            _raise_error("TypeError", "exceptions must derive from BaseException")
+
+
+def _raise_value(value):
+    _exception_instance(value)
+    if _result > 0:
+        _begin_raise(_result)
     else:
         _raise_error("TypeError", "exceptions must derive from BaseException")
 
 
+def _raise_from(value, cause):
+    _exception_instance(value)
+    _explicit_exception = _result
+    if _explicit_exception == 0:
+        _raise_error("TypeError", "exceptions must derive from BaseException")
+    else:
+        _result = 1
+        if cause != 1:
+            _exception_instance(cause)
+        if _result == 0:
+            _raise_error("TypeError", "exception causes must derive from BaseException")
+        else:
+            _raw_put(_explicit_exception, _sym_cause, _result)
+            _raw_put(_explicit_exception, _sym_suppress_context, 3)
+            _begin_raise(_explicit_exception)
+
+
+def _begin_raise(value):
+    _reason = "raise"
+    _payload = value
+    _error_line = _line
+    _error_module = _item("frame_global", _frame)
+    _link_exception_context(value, _item("frame_exception", _frame))
+    _record_traceback(value, _frame, _item("frame_pc", _frame) - 1)
+
+
 def _reraise():
-    if _item("frame_exception", _frame) > 0:
-        _raise_value(_item("frame_exception", _frame))
+    _active_error = _item("frame_exception", _frame)
+    if _active_error > 0:
+        _reason = "raise"
+        _payload = _active_error
+        _restore_error_origin(_active_error)
     else:
         _raise_error("RuntimeError", "no active exception to reraise")
 
@@ -409,10 +433,13 @@ def _finish_finally():
     _payload = _item("handler_payload", _final_handler)
     _goal = _item("handler_goal", _final_handler)
     _end_context(_final_handler)
+    if _reason == "raise":
+        _restore_error_origin(_payload)
 
 
 def _finish_raise():
     _trim(0)
+    _raised_exception = _payload
     _raised_from = _frame
     _raised_mode = _item("frame_next_mode", _frame)
     _raised_generator = 0
@@ -436,6 +463,8 @@ def _finish_raise():
                 if _result > 0:
                     _iterator_done_value = _result
                 _generator_exhausted(_item("a", _custom_next_args), _item("b", _custom_next_args), _item("c", _custom_next_args), _iterator_done_value)
+    if _frame > 0 and _reason == "raise" and _payload == _raised_exception:
+        _record_traceback(_payload, _frame, _item("frame_pc", _frame) - 1)
     if _frame == 0 and _reason == "raise":
         _subclass(_item("a", _payload), _item("exception_types", _find("exception_names", "SystemExit")))
         if _result == 1:
@@ -455,7 +484,7 @@ def _finish_raise():
         if _error_module == _builtins:
             _error_file = "<builtins>"
         _source_line(_error_line)
-        print(_join(_error_name, _join(" [", _join(_error_file, _join(":", _join(_error_line, "]"))))))
+        print(_join(_error_name, _join(" [", _join(_error_file, _join(":", _join(_result, "]"))))))
         _reason = ""
 
 
@@ -468,4 +497,4 @@ def _source_line(address):
             _source_low = _source_mid
         else:
             _source_high = _source_mid - 1
-    _error_line = _item("code_line", _source_low)
+    _result = _item("code_line", _source_low)

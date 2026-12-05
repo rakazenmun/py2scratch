@@ -40,16 +40,18 @@ def character_ranges():
 @lru_cache(maxsize=1)
 def unicode_case_data():
     keys, text, codes = [], [], []
-    for operation in ("lower", "upper", "casefold", "title"):
+    operations = ("lower", "upper", "casefold", "title")
+    for index, operation in enumerate(operations, 1):
         transform = getattr(str, operation)
         for point in range(0x110000):
             original = chr(point)
             result = transform(original)
             if (result != original if operation != "title" else result != original.upper()):
-                keys.append(operation + string_encoding(original))
+                keys.append(point * len(operations) + index)
                 text.append(result)
                 codes.append(string_encoding(result))
-    return {"unicode_case_keys": keys, "unicode_case_text": text, "unicode_case_codes": codes}
+    return {"unicode_case_operations": list(operations), "unicode_case_keys": keys,
+            "unicode_case_text": text, "unicode_case_codes": codes}
 
 
 @lru_cache(maxsize=1)

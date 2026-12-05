@@ -129,14 +129,7 @@ def delitem(a, b, /):
 
 
 def index(a, /):
-    if not isinstance(a, int):
-        method = getattr(a, "__index__", None)
-        if method is None:
-            raise TypeError("expected an integer")
-        a = method()
-        if not isinstance(a, int):
-            raise TypeError("__index__ must return an integer")
-    return int(a)
+    return _index_as_integer(a)
 
 
 def countOf(a, b, /):

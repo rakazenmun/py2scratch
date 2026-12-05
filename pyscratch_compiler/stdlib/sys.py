@@ -225,7 +225,7 @@ def exception():
 
 def exc_info():
     error = exception()
-    return (None, None, None) if error is None else (type(error), error, None)
+    return (None, None, None) if error is None else (type(error), error, error.__traceback__)
 
 
 _interned = {}

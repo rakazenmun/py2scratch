@@ -95,6 +95,7 @@ GeneratorType = generator
 ModuleType = module
 CodeType = code
 FrameType = frame
+TracebackType = traceback
 MethodDescriptorType = method_descriptor
 BuiltinFunctionType = BuiltinMethodType = builtin_function_or_method
 

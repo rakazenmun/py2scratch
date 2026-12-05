@@ -29,7 +29,7 @@ STDLIB = frozenset((
     "reprlib", "stat", "stringprep", "time", "timeit", "token", "tokenize", "typing",
     "unicodedata", "unittest", "uuid", "warnings", "zlib",
 ))
-INTERNAL_MODULES = frozenset(("_vfs", "_errno", "_genericpath", "_enum", "_reflection_members"))
+INTERNAL_MODULES = frozenset(("_vfs", "_errno", "_genericpath", "_enum", "_reflection_members", "_uuid_name"))
 STDLIB_DIR = Path(__file__).with_name("stdlib")
 NATIVE_EXPORTS = {
     "_vfs": {"_clock": "time.time"},
@@ -1088,13 +1088,15 @@ class BytecodeCompiler:
                 self.expression(node.value)
             self.emit("RETURN", node=node)
         elif isinstance(node, ast.Raise):
-            if node.cause is not None:
-                self.fail(node, "explicit exception chaining is unsupported")
             if node.exc is None:
                 self.emit("RERAISE", node=node)
             else:
                 self.expression(node.exc)
-                self.emit("RAISE", node=node)
+                if node.cause is None:
+                    self.emit("RAISE", node=node)
+                else:
+                    self.expression(node.cause)
+                    self.emit("RAISE_FROM", node=node)
         elif isinstance(node, ast.Try):
             self.try_statement(node)
         elif isinstance(node, ast.With):

@@ -56,6 +56,10 @@ def _mark_object_children(handle):
             _mark_object(_item("d", handle))
     elif _mark_kind == "frame":
         _mark_frame(_item("a", handle))
+    elif _mark_kind == "traceback":
+        _mark_frame(_item("a", handle))
+        _mark_object(_item("c", handle))
+        _mark_object(_item("d", handle))
     elif _mark_kind == "generator" and _item("b", handle) != "done":
         _mark_frame(_item("a", handle))
     elif (_mark_kind == "int" or _mark_kind == "str") and _item("defining_class", handle) > 0:

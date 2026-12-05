@@ -468,7 +468,7 @@ def isframe(obj):
 
 
 def istraceback(obj):
-    return False
+    return _object_kind(obj) == "traceback"
 
 
 def iscode(obj):
@@ -723,9 +723,13 @@ def getgeneratorlocals(generator):
 
 
 def getframeinfo(frame, context=1):
-    if not isframe(frame):
-        raise TypeError("a frame is required")
-    lineno = frame.f_lineno
+    if istraceback(frame):
+        lineno = frame.tb_lineno
+        frame = frame.tb_frame
+    elif isframe(frame):
+        lineno = frame.f_lineno
+    else:
+        raise TypeError("a frame or traceback is required")
     code_context = index = None
     if context > 0:
         try:
@@ -750,6 +754,19 @@ def getouterframes(frame, context=1):
 def stack(context=1):
     from sys import _getframe
     return getouterframes(_getframe(1), context)
+
+
+def getinnerframes(tb, context=1):
+    frames = []
+    while tb is not None:
+        frames.append(FrameInfo(tb.tb_frame, *getframeinfo(tb, context)))
+        tb = tb.tb_next
+    return frames
+
+
+def trace(context=1):
+    from sys import exc_info
+    return getinnerframes(exc_info()[2], context)
 
 
 def classify_class_attrs(cls):

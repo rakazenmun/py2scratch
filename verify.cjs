@@ -59,8 +59,11 @@ const fixtures = [
     ["tests/file_compression_apis.py", []],
     ["tests/reflection_context.py", []],
     ["tests/reflection_extended.py", []],
+    ["tests/exception_tracebacks.py", []],
     ["tests/date_time_apis.py", []],
     ["tests/enum_apis.py", []],
+    ["tests/int_bytes_and_regex_scanner.py", []],
+    ["tests/uuid_names.py", []],
     ["tests/typing_apis.py", []],
     ["tests/typed_io_and_struct_time.py", []],
     ["tests/decimal_apis.py", []],
@@ -183,7 +186,7 @@ async function main() {
             const expected = execFileSync(python, [source], {encoding: "utf8",
                 input: stdinPath && readFileSync(stdinPath),
                 env: {...process.env, PYTHONIOENCODING: "utf-8", TZ: "UTC"}}).replace(/\r\n/g, "\n").replace(/\n$/, "");
-            const first = await runProject(vm, showcase || name.endsWith("compression.py") || name.endsWith("file_compression_apis.py") || name.endsWith("portable_types.py") || name.endsWith("tokenization.py") || name.endsWith("config_mappings.py") || name.endsWith("numeric_api_expansion.py") || name.endsWith("calendar_csv_diff.py") || name.endsWith("argparse_extended.py") || name.endsWith("logging_extended.py") || name.endsWith("unittest_extended.py") || name.endsWith("reflection_extended.py") || name.endsWith("typed_io_and_struct_time.py") || name.endsWith("decimal_extended.py") || name.endsWith("ipaddress_extended.py") ? 120000 : 30000);
+            const first = await runProject(vm, showcase || name.endsWith("compression.py") || name.endsWith("file_compression_apis.py") || name.endsWith("portable_types.py") || name.endsWith("tokenization.py") || name.endsWith("config_mappings.py") || name.endsWith("numeric_api_expansion.py") || name.endsWith("calendar_csv_diff.py") || name.endsWith("argparse_extended.py") || name.endsWith("logging_extended.py") || name.endsWith("unittest_extended.py") || name.endsWith("reflection_extended.py") || name.endsWith("exception_tracebacks.py") || name.endsWith("uuid_names.py") || name.endsWith("typed_io_and_struct_time.py") || name.endsWith("decimal_extended.py") || name.endsWith("ipaddress_extended.py") ? 120000 : 30000);
             assert.equal(first.output_list.value.join("\n"), expected, name);
             if (showcase) {
                 const supported = execFileSync(python, [path.join(root, "show_modules.py")], {encoding: "utf8"})

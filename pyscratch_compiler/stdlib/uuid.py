@@ -1,20 +1,26 @@
+from _enum import Enum
+
+
 RESERVED_NCS = "reserved for NCS compatibility"
 RFC_4122 = "specified in RFC 4122"
 RESERVED_MICROSOFT = "reserved for Microsoft compatibility"
 RESERVED_FUTURE = "reserved for future definition"
 
 
+class SafeUUID(Enum):
+    safe = 0
+    unsafe = -1
+    unknown = None
+
+
 def _from_bytes(data):
     if len(data) != 16:
         raise ValueError("UUID bytes must contain 16 bytes")
-    result = 0
-    for value in data:
-        result = result * 256 + value
-    return result
+    return int.from_bytes(data)
 
 
 def _to_bytes(number):
-    return bytes((number >> shift) & 255 for shift in range(120, -1, -8))
+    return number.to_bytes(16)
 
 
 def _swap_fields(data):
@@ -22,7 +28,7 @@ def _swap_fields(data):
 
 
 class UUID:
-    def __init__(self, hex=None, bytes=None, bytes_le=None, fields=None, int=None, version=None):
+    def __init__(self, hex=None, bytes=None, bytes_le=None, fields=None, int=None, version=None, *, is_safe=SafeUUID.unknown):
         if sum(value is not None for value in (hex, bytes, bytes_le, fields, int)) != 1:
             raise TypeError("specify exactly one UUID representation")
         if hex is not None:
@@ -50,10 +56,20 @@ class UUID:
             if not 1 <= version <= 5:
                 raise ValueError("unsupported UUID version")
             value = (value & ~(0xf << 76) & ~(0x3 << 62)) | (version << 76) | (0x2 << 62)
-        self.int = value
+        object.__setattr__(self, "int", value)
+        object.__setattr__(self, "is_safe", is_safe)
+
+    def __setattr__(self, name, value):
+        raise TypeError("UUID objects are immutable")
+
+    def __delattr__(self, name):
+        raise TypeError("UUID objects are immutable")
 
     def __int__(self):
         return self.int
+
+    def __hash__(self):
+        return hash(self.int)
 
     def __str__(self):
         digits = self.hex
@@ -141,6 +157,20 @@ class UUID:
     @property
     def version(self):
         return self.time_hi_version >> 12 if self.variant == RFC_4122 else None
+
+
+def _name_bytes(namespace, name):
+    return namespace.bytes + (name.encode("utf-8") if isinstance(name, str) else name)
+
+
+def uuid3(namespace, name):
+    from _uuid_name import md5_name
+    return UUID(bytes=md5_name(_name_bytes(namespace, name)), version=3)
+
+
+def uuid5(namespace, name):
+    from _uuid_name import sha1_name
+    return UUID(bytes=sha1_name(_name_bytes(namespace, name))[:16], version=5)
 
 
 _parse_int = int

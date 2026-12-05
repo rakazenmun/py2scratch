@@ -97,9 +97,13 @@ def _unicode_change_case(value, operation):
                 _case_effective = "lower"
         _codepoint_text(_case_point)
         _case_original = _result
-        _case_match = _find("unicode_case_keys", _join(_case_effective, _case_original))
-        if _case_effective == "title" and _case_match == 0:
-            _case_match = _find("unicode_case_keys", _join("upper", _case_original))
+        _case_match = 0
+        _case_operation = _find("unicode_case_operations", _case_effective)
+        if _case_operation > 0:
+            _case_key = _case_point * _length("unicode_case_operations")
+            _case_match = _find("unicode_case_keys", _case_key + _case_operation)
+            if _case_effective == "title" and _case_match == 0:
+                _case_match = _find("unicode_case_keys", _case_key + _find("unicode_case_operations", "upper"))
         _case_append(value, _case_effective)
         if _math("floor", _case_mask / 2048) % 2 == 0:
             _case_has_cased_before = _math("floor", _case_mask / 1024) % 2

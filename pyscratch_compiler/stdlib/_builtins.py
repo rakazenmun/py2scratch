@@ -1,5 +1,78 @@
 _MISSING = object()
 _SPACE_CHARS = "\t\n\v\f\r\x1c\x1d\x1e\x1f \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000"
+_bytes_type = bytes
+
+
+def _index_as_integer(value):
+    if not isinstance(value, int):
+        method = getattr(value, "__index__", None)
+        if method is None:
+            raise TypeError("expected an integer")
+        value = method()
+        if not isinstance(value, int):
+            raise TypeError("__index__ must return an integer")
+    return int(value)
+
+
+def _int_conjugate(value, /):
+    if not isinstance(value, int):
+        raise TypeError("conjugate requires an integer")
+    return int(value)
+
+
+def _check_byteorder(byteorder):
+    if not isinstance(byteorder, str):
+        raise TypeError("byteorder must be a string")
+    if byteorder not in ("big", "little"):
+        raise ValueError("byteorder must be either 'little' or 'big'")
+
+
+def _int_to_bytes(value, /, length=1, byteorder="big", *, signed=False):
+    value = _int_conjugate(value)
+    length = _index_as_integer(length)
+    _check_byteorder(byteorder)
+    if not -(1 << 63) <= length < 1 << 63:
+        raise OverflowError("length does not fit in an index-sized integer")
+    if length < 0:
+        raise ValueError("length argument must be non-negative")
+    if value < 0 and not signed:
+        raise OverflowError("can't convert negative int to unsigned")
+    bits = (~value if value < 0 else value).bit_length()
+    if length == 0 and value in (0, -1):
+        return b""
+    if bits + (1 if signed else 0) > length * 8:
+        raise OverflowError("int too big to convert")
+    data = []
+    for _ in range(length):
+        data.append(value & 255)
+        value >>= 8
+    if byteorder == "big":
+        data.reverse()
+    return bytes(data)
+
+
+def _int_from_bytes(bytes, byteorder="big", *, signed=False):
+    _check_byteorder(byteorder)
+    data = bytes
+    make_bytes = getattr(data, "__bytes__", None)
+    if make_bytes is not None:
+        data = make_bytes()
+        if not isinstance(data, _bytes_type):
+            raise TypeError("__bytes__ must return bytes")
+    elif not isinstance(data, _bytes_type):
+        data = _bytes_type([_index_as_integer(item) for item in data])
+    if byteorder == "little":
+        data = data[::-1]
+    result = 0
+    for item in data:
+        result = (result << 8) | item
+    if signed and data and data[0] >= 128:
+        result -= 1 << (8 * len(data))
+    return result
+
+
+def _bool_from_bytes(bytes, byteorder="big", *, signed=False):
+    return bool(_int_from_bytes(bytes, byteorder, signed=signed))
 
 
 def _merge_sorted_runs(left, right, reverse):
@@ -866,7 +939,9 @@ def _exception_repr(value):
     return type(value).__name__ + "(" + ", ".join(repr(item) for item in value.args) + ")"
 
 
-def _exception_add_note(value, note):
+def _exception_add_note(value, note, /):
+    if not isinstance(value, BaseException):
+        raise TypeError("add_note requires an exception")
     if not isinstance(note, str):
         raise TypeError("note must be a str")
     if not hasattr(value, "__notes__"):
@@ -876,8 +951,16 @@ def _exception_add_note(value, note):
     value.__notes__.append(note)
 
 
-def _exception_with_traceback(value, tb):
-    if tb is not None:
-        raise TypeError("traceback objects are unavailable in Scratch")
+def _exception_with_traceback(value, tb, /):
+    if not isinstance(value, BaseException):
+        raise TypeError("with_traceback requires an exception")
     value.__traceback__ = tb
     return value
+
+
+def _traceback_constructor(tb_next, tb_frame, tb_lasti, tb_lineno):
+    lasti = _index_as_integer(tb_lasti)
+    lineno = _index_as_integer(tb_lineno)
+    if not -(1 << 31) <= lasti < 1 << 31 or not -(1 << 31) <= lineno < 1 << 31:
+        raise OverflowError("traceback offsets must fit in a signed 32-bit integer")
+    return _new_traceback(tb_next, tb_frame, lasti, lineno)

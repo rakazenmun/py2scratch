@@ -1,4 +1,5 @@
 from _enum import IntFlag as _IntFlag
+from types import MappingProxyType as _MappingProxyType
 
 
 class RegexFlag(_IntFlag):
@@ -519,12 +520,15 @@ class Pattern:
         if not self.flags & _A:
             self.flags |= _U
         self.groups = parser.groups
-        self.groupindex = parser.names
+        self.groupindex = _MappingProxyType(parser.names)
 
     def _bounds(self, string, pos, endpos):
         if not isinstance(string, str):
             raise TypeError("regex subjects must be strings")
-        return max(0, pos), len(string) if endpos is None else max(0, min(endpos, len(string)))
+        size = len(string)
+        pos = max(0, min(_index_as_integer(pos), size))
+        end = size if endpos is None else max(0, min(_index_as_integer(endpos), size))
+        return pos, end
 
     def _at(self, string, index, pos, end, full, nonempty):
         state = [(-1, -1)] * (self.groups + 1) + [0]
@@ -553,6 +557,10 @@ class Pattern:
     def search(self, string, pos=0, endpos=None):
         pos, end = self._bounds(string, pos, endpos)
         return self._seek(string, pos, pos, end, False)
+
+    def scanner(self, string, pos=0, endpos=None):
+        pos, end = self._bounds(string, pos, endpos)
+        return _Scanner(self, string, pos, end)
 
     def finditer(self, string, pos=0, endpos=None):
         pos, end = self._bounds(string, pos, endpos)
@@ -607,6 +615,38 @@ class Pattern:
 
     def sub(self, repl, string, count=0):
         return self.subn(repl, string, count)[0]
+
+
+class _Scanner:
+    def __init__(self, pattern, string, pos, end):
+        self._pattern = pattern
+        self._string = string
+        self._pos, self._end, self._current = pos, end, pos
+        self._nonempty = False
+
+    @property
+    def pattern(self):
+        return self._pattern
+
+    def _step(self, search):
+        if self._current > self._end:
+            return None
+        if search:
+            match = self._pattern._seek(self._string, self._current, self._pos, self._end, self._nonempty)
+        else:
+            match = self._pattern._at(self._string, self._current, self._pos, self._end, False, self._nonempty)
+        if match is None:
+            self._current = self._end + 1
+        else:
+            self._current = match.end()
+            self._nonempty = self._current == match.start()
+        return match
+
+    def match(self):
+        return self._step(False)
+
+    def search(self):
+        return self._step(True)
 
 
 def compile(pattern, flags=0):

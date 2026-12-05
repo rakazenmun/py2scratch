@@ -29,7 +29,7 @@ EXCEPTIONS = {
     "FutureWarning": "Warning", "ImportWarning": "Warning", "UnicodeWarning": "Warning",
     "ResourceWarning": "Warning", "BytesWarning": "Warning",
 }
-BUILTIN_TYPES = ("bool", "int", "float", "str", "list", "tuple", "set", "dict", "range", "bytes", "slice", "type", "NoneType", "function", "method", "generator", "module", "builtin_function_or_method", "NotImplementedType", "code", "frame", "method_descriptor")
+BUILTIN_TYPES = ("bool", "int", "float", "str", "list", "tuple", "set", "dict", "range", "bytes", "slice", "type", "NoneType", "function", "method", "generator", "module", "builtin_function_or_method", "NotImplementedType", "code", "frame", "traceback", "method_descriptor")
 NATIVES = (*BUILTIN_TYPES, "print", "len", "iter", "next", "abs", "isinstance", "issubclass", "super",
            "staticmethod", "classmethod", "property")
 METHODS = {
@@ -38,6 +38,7 @@ METHODS = {
     "int:bit_length": "bit_length", "bool:bit_length": "bit_length",
     "int:bit_count": "bit_count", "bool:bit_count": "bit_count",
     "int:as_integer_ratio": "integer_ratio", "bool:as_integer_ratio": "integer_ratio",
+    "int:is_integer": "is_integer", "bool:is_integer": "is_integer",
     "float:as_integer_ratio": "integer_ratio", "float:is_integer": "is_integer",
     "dict:get": "get", "dict:keys": "keys", "dict:values": "values", "dict:items": "items",
     "dict:clear": "clear", "set:add": "add", "set:clear": "clear", "set:remove": "remove_set",
@@ -56,12 +57,20 @@ PYTHON_METHODS = {
     "tuple:count": "_list_count", "tuple:index": "_list_index",
     "slice:indices": "_slice_indices",
     "exception:add_note": "_exception_add_note", "exception:with_traceback": "_exception_with_traceback",
+    **{f"{kind}:{name}": f"_int_{name}" for kind in ("int", "bool") for name in ("conjugate", "to_bytes")},
+    **{f"{kind}:from_bytes": f"_{kind}_from_bytes" for kind in ("int", "bool")},
+    **{f"native:{kind}.from_bytes": f"_{kind}_from_bytes" for kind in ("int", "bool")},
     "bytes:split": "_bytes_split", "bytes:decode": "_decode_bytes", "str:encode": "_encode_text",
     "native:str.maketrans": "_str_maketrans",
     "bytes:hex": "_bytes_hex", "native:bytes.fromhex": "_bytes_fromhex",
     **{f"set:{name}": f"_set_{name}" for name in ("union", "intersection", "difference", "symmetric_difference",
                                                 "issubset", "issuperset", "isdisjoint", "copy")},
     "set:update": "_set_update", "set:discard": "_set_discard",
+}
+NATIVE_PROPERTIES = {
+    f"{kind}:{name}": value
+    for kind in ("int", "bool")
+    for name, value in {"numerator": "number", "real": "number", "denominator": "one", "imag": "zero"}.items()
 }
 TEMPLATE_DIRECTORY = Path(__file__).resolve().parent
 BINARY_PROTOCOLS = {
@@ -82,7 +91,7 @@ REFLECTION_ATTRIBUTES = (
     "co_argcount", "co_posonlyargcount", "co_kwonlyargcount", "co_flags", "co_varnames",
     "co_names", "co_freevars", "co_cellvars", "f_back", "f_code", "f_globals", "f_locals",
     "f_builtins", "f_lasti", "f_lineno", "gi_code", "gi_frame", "gi_running", "gi_suspended",
-    "gi_yieldfrom",
+    "gi_yieldfrom", "tb_frame", "tb_lasti", "tb_lineno", "tb_next",
 )
 
 
@@ -100,11 +109,13 @@ class ScratchRuntime:
         )
         self.uses_input = program.stdin is None and (loads_input or "sys" in program.bundled_modules)
         self.uses_chr = "chr" in program.symbols
-        referenced = set(program.symbols)
-        referenced.update(entry[1] for entry in program.constants if entry[0] == "str")
-        self.reflect_all_regions = "inspect" in program.module_ids or bool(
-            referenced.intersection(REFLECTION_ATTRIBUTES)
-        )
+        constant_strings = {entry[1] for entry in program.constants if entry[0] == "str"}
+        reflection_symbols = {program.symbols.get(name) for name in REFLECTION_ATTRIBUTES}
+        self.reflect_all_regions = ("inspect" in program.module_ids
+                                    or bool(constant_strings.intersection(REFLECTION_ATTRIBUTES))
+                                    or any(op in ("GET_ATTR", "SET_ATTR", "DEL_ATTR") and arg in reflection_symbols
+                                           for op, arg, _, _, _ in program.code))
+        referenced = constant_strings | program.symbols.keys()
         self.uses_case = bool(referenced.intersection(CASE_METHODS))
         self.uses_text_masks = self.uses_case or bool(referenced.intersection((*TEXT_MASKS, *CASED_PREDICATES, "isidentifier")))
         self.stdin_constant = program.constant(program.stdin) if program.stdin is not None else 0
@@ -119,7 +130,8 @@ class ScratchRuntime:
                                 "call": "__call__", "eq": "__eq__", "lt": "__lt__", "le": "__le__",
                                 "gt": "__gt__", "ge": "__ge__", "ne": "__ne__", "add": "__add__",
                                 "dict_init": "_dict_init", "collect_bytes": "_collect_bytes",
-                                "bytes_ctor": "_bytes_text_ctor", "not_implemented": "NotImplemented",
+                                "bytes_ctor": "_bytes_text_ctor", "traceback_ctor": "_traceback_constructor",
+                                "not_implemented": "NotImplemented",
                                 "repr": "__repr__", "str": "__str__", "int": "__int__", "float": "__float__",
                                 "repr_builtin": "repr",
                                 "neg": "__neg__", "pos": "__pos__", "invert": "__invert__", "abs": "__abs__",
@@ -239,10 +251,10 @@ class ScratchRuntime:
         data["exception_parents"] = [list(EXCEPTIONS).index(parent) + 1 if parent else 0 for parent in EXCEPTIONS.values()]
         natives = (*NATIVES, "input", "getattr", "hasattr", "setattr", "delattr", "_default_setattr", "_default_delattr", "callable", "chr", "ord",
                    "id", "_render_scalar", "_plain_instance", "_instance_fields", "_object_kind",
-                   "_is_type", "_mark_namedtuple", "_structseq_new", "_structseq_tail", "_function_details",
+                   "_is_type", "_mark_namedtuple", "_structseq_new", "_structseq_tail", "_new_traceback", "_function_details",
                    "_split_whitespace", "_pack_bytes", "_native_stdout", "_raw_print", "_current_exception",
                    "_loaded_modules", "_function_metadata", "_source_metadata", "_closure_bindings", "_enum_allocate", "_enum_base")
-        data["object_kind_names"] = ["code", "frame", "none", "bool", "int", "float", "str", "bytes", "list", "tuple", "dict",
+        data["object_kind_names"] = ["code", "frame", "traceback", "none", "bool", "int", "float", "str", "bytes", "list", "tuple", "dict",
                                      "set", "range", "instance", "class", "exception_type", "module",
                                      "function", "method", "native", "native_method", "native_descriptor", "generator",
                                      "iterator", "view", "slice", "super", "property", "classmethod", "staticmethod"]
@@ -255,7 +267,9 @@ class ScratchRuntime:
         data["native_method_values"] = list(METHODS.values())
         data["python_method_keys"] = list(PYTHON_METHODS)
         data["python_method_symbols"] = [program.symbol(name) for name in PYTHON_METHODS.values()]
-        for name in (*METHODS, *PYTHON_METHODS):
+        data["native_property_keys"] = list(NATIVE_PROPERTIES)
+        data["native_property_values"] = list(NATIVE_PROPERTIES.values())
+        for name in (*METHODS, *PYTHON_METHODS, *NATIVE_PROPERTIES):
             program.symbol(name.split(":", 1)[1].rsplit(".", 1)[-1])
         data["binary_protocol_ops"] = list(BINARY_PROTOCOLS)
         data["binary_left_symbols"] = [program.symbol(f"__{name}__") for name in BINARY_PROTOCOLS.values()]
@@ -393,7 +407,7 @@ class ScratchRuntime:
         names = ("vm_core", "vm_values", "vm_integers", "vm_calls", "vm_builtins",
                  "vm_dispatch", "vm_heap", "vm_input", "vm_protocols", "vm_sequences", "vm_number_parsing",
                  "vm_random", "vm_special_values", "vm_text", "vm_types", "vm_portable", "vm_descriptors", "vm_enum",
-                 "vm_reflection")
+                 "vm_reflection", "vm_traceback")
         for name in names:
             source = (TEMPLATE_DIRECTORY / f"{name}.scratchpy").read_text(encoding="utf-8")
             definitions.extend(ast.parse(source, filename=name).body)

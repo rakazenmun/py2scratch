@@ -9,7 +9,7 @@ def _object_region(value):
         _result = _item("defining_class", value)
     elif _reflection_kind == "module":
         _result = _item("module_region_ids", _item("a", value))
-    elif _reflection_kind == "frame":
+    elif _reflection_kind == "frame" or _reflection_kind == "traceback":
         _result = _item("frame_region", _item("a", value))
     elif _reflection_kind == "generator":
         _result = _item("c", value)
@@ -135,7 +135,7 @@ def _frame_attribute(index, name):
             _box_number("int", _item("region_first_line", _item("frame_region", index)))
         else:
             _source_line(_frame_address)
-            _box_number("int", _error_line)
+            _box_number("int", _result)
 
 
 def _frame_locals(index):

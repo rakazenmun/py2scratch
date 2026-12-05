@@ -1,0 +1,111 @@
+def _link_exception_context(value, context):
+    if context > 1 and context != value:
+        _context_cursor = context
+        _context_budget = _length("kind")
+        while _context_cursor > 1 and _context_budget > 0:
+            _raw_get(_context_cursor, _sym_context)
+            if _result == value:
+                _raw_put(_context_cursor, _sym_context, 1)
+                _context_cursor = 0
+            else:
+                _context_cursor = _result
+            _context_budget -= 1
+        _raw_put(value, _sym_context, context)
+
+
+def _exception_set_link(owner, name, value):
+    if name == _sym_traceback and value != 1 and _item("kind", value) != "traceback":
+        _arg_failure("__traceback__ must be a traceback or None")
+    elif name != _sym_traceback and value != 1 and _item("kind", value) != "exception":
+        _arg_failure("exception context and cause must be exceptions or None")
+    else:
+        _raw_put(owner, name, value)
+        if name == _sym_cause:
+            _raw_put(owner, _sym_suppress_context, 3)
+
+
+def _record_traceback(exception, owner_frame, address):
+    if owner_frame > 0:
+        _raw_get(exception, _sym_traceback)
+        _traceback_previous = _result
+        if _traceback_previous == 0:
+            _traceback_previous = 1
+        _traceback_entry = _item("function_entries", _item("frame_region", owner_frame))
+        _traceback_offset = address
+        if _traceback_offset < _traceback_entry:
+            _traceback_offset = _traceback_entry
+        _allocate("traceback", owner_frame, _traceback_offset, _traceback_previous, 0)
+        _raw_put(exception, _sym_traceback, _result)
+
+
+def _restore_error_origin(exception):
+    _raw_get(exception, _sym_traceback)
+    _origin_trace = _result
+    if _origin_trace > 1:
+        while _item("c", _origin_trace) > 1:
+            _origin_trace = _item("c", _origin_trace)
+        _origin_frame = _item("a", _origin_trace)
+        _error_line = _item("b", _origin_trace)
+        if _item("d", _origin_trace) > 0:
+            _error_line += _item("function_entries", _item("frame_region", _origin_frame))
+        _error_module = _item("frame_global", _origin_frame)
+    else:
+        _error_line = _line
+        _error_module = _item("frame_global", _frame)
+
+
+def _traceback_attribute(owner, name):
+    _result = 0
+    if name == _reflect_tb_frame:
+        _frame_object(_item("a", owner))
+    elif name == _reflect_tb_next:
+        _result = _item("c", owner)
+    elif name == _reflect_tb_lineno:
+        if _item("d", owner) > 0 and _item("a", _item("d", owner)) >= 0:
+            _result = _item("d", owner)
+        else:
+            _traceback_address = _item("b", owner)
+            if _item("d", owner) > 0:
+                if _traceback_address < 0:
+                    _traceback_address = 0
+                _traceback_address += _item("function_entries", _item("frame_region", _item("a", owner)))
+            _source_line(_traceback_address)
+            _box_number("int", _result)
+    elif name == _reflect_tb_lasti:
+        _traceback_instruction = _item("b", owner)
+        if _item("d", owner) == 0:
+            _traceback_instruction -= _item("function_entries", _item("frame_region", _item("a", owner)))
+        _box_number("int", _traceback_instruction)
+
+
+def _construct_traceback():
+    _argument(1)
+    _traceback_ctor_next = _result
+    _argument(2)
+    _traceback_ctor_frame = _result
+    _argument(3)
+    _traceback_ctor_pos = _result
+    _argument(4)
+    _traceback_ctor_line = _result
+    if _traceback_ctor_next != 1 and _item("kind", _traceback_ctor_next) != "traceback":
+        _arg_failure("tb_next must be a traceback or None")
+    elif _item("kind", _traceback_ctor_frame) != "frame":
+        _arg_failure("tb_frame must be a frame")
+    elif _item("kind", _traceback_ctor_pos) != "int" or _item("kind", _traceback_ctor_line) != "int":
+        _arg_failure("tb_lasti and tb_lineno must be integers")
+    else:
+        _allocate("traceback", _item("a", _traceback_ctor_frame), _item("a", _traceback_ctor_pos), _traceback_ctor_next, _traceback_ctor_line)
+        _push(_result)
+
+
+def _traceback_set_next(owner, value):
+    if value != 1 and _item("kind", value) != "traceback":
+        _arg_failure("tb_next must be a traceback or None")
+    else:
+        _traceback_tail = value
+        while _traceback_tail > 1 and _traceback_tail != owner:
+            _traceback_tail = _item("c", _traceback_tail)
+        if _traceback_tail == owner:
+            _raise_error("ValueError", "traceback loop detected")
+        else:
+            _replace("c", owner, value)

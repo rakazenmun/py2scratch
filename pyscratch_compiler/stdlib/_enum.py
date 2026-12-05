@@ -153,6 +153,10 @@ _type_constructor = type
 class IntEnum(Enum):
     _enum_kind = "int"
 
+    @classmethod
+    def from_bytes(cls, /, bytes, byteorder="big", *, signed=False):
+        return cls(int.from_bytes(bytes, byteorder, signed=signed))
+
     def __str__(self):
         return str(self.value)
 

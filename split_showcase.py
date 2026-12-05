@@ -17,7 +17,7 @@ for statement in main.body[2:-1]:
         groups.append((calls[0].args[0].value, current))
         current = []
 assert not current and len(groups) == 64
-boundaries = (0, 5, 10, 16, 24, 26, 27, 28, 32, 33, 34, 40, 44, 47, 48, 56, 60, 62, 63, 64)
+boundaries = (0, 5, 10, 16, 24, 26, 27, 28, 32, 33, 34, 40, 44, 47, 48, 56, 60, 61, 62, 63, 64)
 parts = [groups[start:end] for start, end in zip(boundaries, boundaries[1:])]
 for index, part in enumerate(parts, 1):
     body = [node for name, statements in part for node in statements]
